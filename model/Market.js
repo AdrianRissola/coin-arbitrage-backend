@@ -133,6 +133,7 @@ const websocketSchema = new mongoose.Schema({
 	tickerTextPattern: String,
 	tickerKeyIndex: Number,
 	pingFrequencyInSeconds: Number,
+	protobuf: Boolean,
 	isAvailablePairCurrencyFn: mongoose.Schema.Types.Mixed,
 	sendFunction: String,
 	policy: wsPolicySchema,

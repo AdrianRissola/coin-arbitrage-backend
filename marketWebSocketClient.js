@@ -383,6 +383,7 @@ const handleConnection = (shard, connection) => {
 					? protobufDecoder.decodeAggreBookTicker(buffer)
 					: JSON.parse(buffer.toString());
 			} else return;
+			logger.logDataByHost(hostState.host, parsedMessage);
 			const reply = policy.heartbeat?.reply;
 			if (reply && String(valueAt(parsedMessage, reply.matchPath)) === reply.matchValue) {
 				const echoId = valueAt(parsedMessage, reply.echoPath);
@@ -405,7 +406,6 @@ const handleConnection = (shard, connection) => {
 				return;
 			}
 			const foundMmarket = marketsDBmanager.getMarketByWebsocketHost(hostState.host);
-			logger.logDataByHost(hostState.host, parsedMessage);
 			if (putSubscriptionId(shard, foundMmarket, parsedMessage)) subscribeNext(shard);
 			if (!acceptsMessages()) return;
 			putMessage(connection, message, parsedMessage, market, shard);
