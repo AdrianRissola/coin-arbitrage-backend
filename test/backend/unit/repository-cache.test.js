@@ -149,6 +149,38 @@ test('Market ready waits for manager seeding and cache refresh', async () => {
 	expect(cache.get('markets')).toEqual(records.map(value => value.toObject()));
 });
 
+test('Market initialization exposes hydrated websocket policy through the manager', async () => {
+	const items = '$'.concat('{items}');
+	const ticker = '$'.concat('{ticker}');
+	const document = Market.hydrate({
+		name: 'Alpha',
+		com: {
+			api: {
+				websocket: {
+					host: 'alpha.invalid',
+					policy: {
+						maxMessagesPerSecond: 2,
+						subscribe: {
+							mode: 'batch',
+							batchRequest: items,
+							item: ticker,
+						},
+					},
+				},
+			},
+		},
+	});
+	mockMarket.find.mockResolvedValue([document]);
+	const { repository } = load('marketRepository');
+	await repository.ready;
+	expect(
+		mockManager.getMarketByWebsocketHost('alpha.invalid').com.api.websocket.policy.toObject()
+	).toMatchObject({
+		maxMessagesPerSecond: 2,
+		subscribe: { mode: 'batch', batchRequest: items, item: ticker },
+	});
+});
+
 test('saveAll awaits every write and refresh, preserves input order and retains existing markets', async () => {
 	const old = new Market({ name: 'Old' });
 	mockMarket.find.mockResolvedValue([old]);

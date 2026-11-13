@@ -7,6 +7,7 @@
     "dev": "cross-env NODE_ENV=development nodemon server.js",
     "start": "cross-env NODE_ENV=production node server.js",
     "sampler": "node sampler.js",
+    "policies:apply": "node scripts/apply-websocket-policies.js",
     "test": "node test/backend/run.cjs",
     "test2": "node test/backend/run.cjs --detect-open-handles",
     "test:unit": "node test/backend/run.cjs --suite unit",

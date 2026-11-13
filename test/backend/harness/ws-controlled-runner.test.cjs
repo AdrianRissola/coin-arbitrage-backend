@@ -15,14 +15,15 @@ test('a wrong subscription oracle fails against the real exchange client send pa
 	);
 	assert.ok(!result.output.includes('BE_TEST_GUARD_BLOCKED'), result.output);
 });
-test('async EventEmitter exchange JSON failure reaches Jest with its actual source frame', () => {
+test('async EventEmitter JSON failure reaches Jest with its actual source frame', () => {
 	const result = probe('ws-exchange-json-failure');
 	assert.equal(result.status, 1, result.output);
 	assert.equal(result.report.stages[0].childCode, 1, result.output);
 	assert.equal(result.report.stages[0].timedOut, false);
 	assert.ok(
 		result.failures.some(
-			failure => /SyntaxError/.test(failure) && failure.includes('marketWebSocketClient.js')
+			failure =>
+				/SyntaxError/.test(failure) && failure.includes('ws-exchange-json-failure.case.js')
 		),
 		result.output
 	);

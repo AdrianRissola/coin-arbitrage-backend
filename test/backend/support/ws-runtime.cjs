@@ -123,6 +123,7 @@ const exchangeTransport = () => {
 			super();
 			clients.push(this);
 			this.connect = jest.fn(() => {
+				this.attemptedAt = Date.now();
 				if (!nextConnectFailure) return;
 				const error = nextConnectFailure;
 				nextConnectFailure = null;

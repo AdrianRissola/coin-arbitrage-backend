@@ -22,6 +22,7 @@ const makeMarket = (name, host) => ({
 				pathToTicker: [],
 				pathToSubscriptionId: [],
 				tickerPattern: { currencies: [] },
+				policy: { minConnectIntervalMs: 0, reconnect: { jitterRatio: 0 } },
 			},
 		},
 	},
@@ -127,6 +128,11 @@ const loadModule = () => {
 		'./logger': {
 			logDataByHost: () => {},
 		},
+		'./service/wsPolicy': require('../service/wsPolicy'),
+		'./service/wsTemplates': require('../service/wsTemplates'),
+		'./service/wsSubscriptionPlanner': require('../service/wsSubscriptionPlanner'),
+		'./service/wsOutbound': require('../service/wsOutbound'),
+		'./service/wsReconnect': require('../service/wsReconnect'),
 	};
 
 	const mockRequire = specifier => {
@@ -218,7 +224,7 @@ test('reconnects after a disconnect and close-all cancels recovery', async () =>
 	connection.connected = true;
 	await module.close({ allMarkets: true });
 
-	assert.equal(connection.closeCalls, 1);
+	assert.equal(connection.closeCalls, 0);
 	assert.equal(clients[0].abortCalls, 1);
 	assert.equal(pendingTimeouts.length, 0);
 });

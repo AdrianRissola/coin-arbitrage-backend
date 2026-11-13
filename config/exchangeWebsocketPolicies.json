@@ -1,0 +1,365 @@
+{
+  "version": 1,
+  "verifiedOn": "2026-11-12",
+  "markets": {
+    "Binance": {
+      "sources": [
+        "https://github.com/binance/binance-spot-api-docs/blob/master/web-socket-streams.md"
+      ],
+      "documented": {
+        "messagesPerSecond": 5,
+        "maxSubscriptionsPerConnection": 1024,
+        "connectionAttempts": { "count": 300, "windowSeconds": 300 },
+        "heartbeat": { "kind": "server-ping-auto" }
+      },
+      "websocket": {
+        "policy": {
+          "maxMessagesPerSecond": 2,
+          "maxSubscriptionsPerConnection": 1000,
+          "subscribe": {
+            "mode": "batch",
+            "item": "\"${ticker}@bookTicker\"",
+            "batchRequest": "{\"method\":\"SUBSCRIBE\",\"params\":[${items}],\"id\":${id}}",
+            "maxItemsPerRequest": 50
+          }
+        }
+      }
+    },
+    "Coinbase": {
+      "sources": [
+        "https://docs.cdp.coinbase.com/exchange/websocket-feed/rate-limits",
+        "https://docs.cdp.coinbase.com/exchange/websocket-feed/overview"
+      ],
+      "documented": {
+        "messagesPerSecond": 100,
+        "connectionsPerSecond": 8,
+        "subscribeWithinSecondsOfConnect": 5,
+        "duplicateSubscriptionsCountTowardLimit": true
+      },
+      "websocket": {
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "subscribe": {
+            "mode": "batch",
+            "item": "\"${ticker}\"",
+            "batchRequest": "{\"type\":\"subscribe\",\"channels\":[{\"name\":\"ticker\",\"product_ids\":[${items}]}]}",
+            "maxItemsPerRequest": 50
+          }
+        }
+      }
+    },
+    "Poloniex": {
+      "sources": ["https://api-docs.poloniex.com/spot/websocket/"],
+      "documented": {
+        "messagesPerSecond": 500,
+        "connectionsPerIp": 2000,
+        "heartbeat": { "kind": "client", "everySecondsAtMost": 30 }
+      },
+      "websocket": {
+        "pingFrequencyInSeconds": 30,
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "subscribe": {
+            "mode": "batch",
+            "item": "\"${ticker}\"",
+            "batchRequest": "{\"event\":\"subscribe\",\"channel\":[\"book\"],\"symbols\":[${items}]}",
+            "maxItemsPerRequest": 20
+          }
+        }
+      }
+    },
+    "Kraken": {
+      "sources": [
+        "https://docs.kraken.com/exchange/guides/websockets/introduction",
+        "https://support.kraken.com/articles/360044504011-websocket-api-v1-unexpected-disconnections-from-market-data-feeds"
+      ],
+      "documented": {
+        "connectionAttempts": { "count": 150, "windowSeconds": 600 },
+        "heartbeat": { "kind": "client", "everySecondsAtMost": 60 }
+      },
+      "websocket": {
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "minConnectIntervalMs": 5000,
+          "subscribe": {
+            "mode": "batch",
+            "item": "\"${ticker}\"",
+            "batchRequest": "{\"event\":\"subscribe\",\"pair\":[${items}],\"subscription\":{\"name\":\"ticker\"}}",
+            "maxItemsPerRequest": 20
+          },
+          "heartbeat": {
+            "message": "{\"event\":\"ping\"}",
+            "intervalSeconds": 30,
+            "onlyWhenIdle": true
+          }
+        }
+      }
+    },
+    "Bitstamp": {
+      "sources": [
+        "https://www.bitstamp.net/websocket/v2/",
+        "https://www.bitstamp.net/api/"
+      ],
+      "documented": {
+        "maxSubscriptionsPerConnection": 1024,
+        "maxBytesPerRequest": 512,
+        "maxConnectionAgeDays": 90,
+        "messagesPerSecond": null,
+        "notes": "No numeric WebSocket message-rate limit is published; the conservative default pacing applies."
+      },
+      "websocket": {
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "maxSubscriptionsPerConnection": 1000,
+          "subscribe": {
+            "maxBytesPerRequest": 512
+          }
+        }
+      }
+    },
+    "HitBTC": {
+      "sources": ["https://api.hitbtc.com/"],
+      "documented": {
+        "messagesPerSecond": 10,
+        "connectionsPerIp": 100,
+        "heartbeat": { "kind": "server-ping-auto" }
+      },
+      "websocket": {
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "subscribe": {
+            "mode": "batch",
+            "item": "\"${ticker}\"",
+            "batchRequest": "{\"method\":\"subscribe\",\"ch\":\"ticker/1s\",\"params\":{\"symbols\":[${items}]},\"id\":${id}}",
+            "maxItemsPerRequest": 20
+          }
+        }
+      }
+    },
+    "Crypto.com": {
+      "sources": [
+        "https://exchange-developer.crypto.com/exchange/v1/docs/api/websocket-common-api-reference",
+        "https://exchange-developer.crypto.com/exchange/v1/docs/api/websocket/ws-market-data-client-commands-heartbeat-request",
+        "https://exchange-developer.crypto.com/exchange/v1/docs/api/websocket/ws-market-data-client-commands-market-data-subscribe-request"
+      ],
+      "documented": {
+        "messagesPerSecond": 100,
+        "postConnectDelayMs": 1000,
+        "heartbeat": { "kind": "reply", "replyWithinSeconds": 5 },
+        "maxSubscriptionsPerConnection": null,
+        "notes": "A session subscription cap exists (error 40107) but its number is not published in the retrievable documentation; a conservative cap is used."
+      },
+      "websocket": {
+        "url": "wss://${host}/exchange/v1/market",
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "postConnectDelayMs": 1000,
+          "maxSubscriptionsPerConnection": 50,
+          "subscribe": {
+            "mode": "batch",
+            "item": "\"ticker.${ticker}\"",
+            "batchRequest": "{\"id\":${id},\"method\":\"subscribe\",\"params\":{\"channels\":[${items}]},\"nonce\":${nonce}}",
+            "maxItemsPerRequest": 10
+          },
+          "heartbeat": {
+            "reply": {
+              "matchPath": ["method"],
+              "matchValue": "public/heartbeat",
+              "template": "{\"id\":${echoId},\"method\":\"public/respond-heartbeat\"}",
+              "echoPath": ["id"]
+            }
+          }
+        }
+      }
+    },
+    "Bitfinex": {
+      "sources": [
+        "https://docs.bitfinex.com/docs/requirements-and-limitations",
+        "https://docs.bitfinex.com/docs/ws-general",
+        "https://docs.bitfinex.com/docs/ws-public"
+      ],
+      "documented": {
+        "maxSubscriptionsPerConnection": 25,
+        "connectionsPerMinute": 20
+      },
+      "websocket": {
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "maxSubscriptionsPerConnection": 25,
+          "minConnectIntervalMs": 4000
+        }
+      }
+    },
+    "Okex": {
+      "sources": ["https://www.okx.com/docs-v5/en/#overview-websocket-overview"],
+      "documented": {
+        "subscribeRequestsPerHour": 480,
+        "connectionsPerSecond": 3,
+        "heartbeat": { "kind": "client", "everySecondsAtMost": 30 }
+      },
+      "websocket": {
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "maxRequestsPerHour": 400,
+          "subscribe": {
+            "mode": "batch",
+            "item": "{\"channel\":\"tickers\",\"instId\":\"${ticker}\"}",
+            "batchRequest": "{\"op\":\"subscribe\",\"args\":[${items}]}",
+            "maxItemsPerRequest": 10
+          },
+          "heartbeat": {
+            "message": "ping",
+            "intervalSeconds": 20,
+            "onlyWhenIdle": true
+          }
+        }
+      }
+    },
+    "Gate.io": {
+      "sources": [
+        "https://www.gate.com/docs/developers/apiv4/ws/en/",
+        "https://www.gate.com/docs/developers/apiv4/en/#frequency-limit-rule"
+      ],
+      "documented": {
+        "connectionsPerIp": 300,
+        "requestRequiresTimeField": true,
+        "heartbeat": { "kind": "server-ping-auto" },
+        "messagesPerSecond": null,
+        "notes": "No WebSocket subscribe rate limit is published (only order placement is limited); the conservative default pacing applies."
+      },
+      "websocket": {
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "subscribe": {
+            "mode": "batch",
+            "item": "\"${ticker}\"",
+            "batchRequest": "{\"time\":${time},\"channel\":\"spot.tickers\",\"event\":\"subscribe\",\"payload\":[${items}]}",
+            "maxItemsPerRequest": 20
+          }
+        }
+      }
+    },
+    "Bybit": {
+      "sources": ["https://bybit-exchange.github.io/docs/v5/ws/connect"],
+      "documented": {
+        "maxItemsPerRequest": 10,
+        "connectionAttempts": { "count": 500, "windowSeconds": 300 },
+        "heartbeat": { "kind": "client", "everySecondsAtMost": 20 }
+      },
+      "websocket": {
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "subscribe": {
+            "mode": "batch",
+            "item": "\"tickers.${ticker}\"",
+            "batchRequest": "{\"op\":\"subscribe\",\"args\":[${items}]}",
+            "maxItemsPerRequest": 10
+          },
+          "heartbeat": {
+            "message": "{\"op\":\"ping\"}",
+            "intervalSeconds": 20
+          }
+        }
+      }
+    },
+    "Bitget": {
+      "sources": [
+        "https://www.bitget.com/docs/uta/quick-start",
+        "https://www.bitget.com/legacy-docs/classic/quickStart/websocket-intro"
+      ],
+      "documented": {
+        "messagesPerSecond": 10,
+        "subscribeRequestsPerHour": 240,
+        "maxSubscriptionsPerConnection": 49,
+        "maxBytesPerRequest": 4096,
+        "connectionAttempts": { "count": 300, "windowSeconds": 300 },
+        "heartbeat": { "kind": "client", "everySecondsAtMost": 30 }
+      },
+      "websocket": {
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "maxRequestsPerHour": 200,
+          "maxSubscriptionsPerConnection": 45,
+          "subscribe": {
+            "mode": "batch",
+            "item": "{\"instType\":\"SPOT\",\"channel\":\"ticker\",\"instId\":\"${ticker}\"}",
+            "batchRequest": "{\"op\":\"subscribe\",\"args\":[${items}]}",
+            "maxItemsPerRequest": 20,
+            "maxBytesPerRequest": 4000
+          },
+          "heartbeat": {
+            "message": "ping",
+            "intervalSeconds": 25
+          }
+        }
+      }
+    },
+    "MEXC": {
+      "sources": [
+        "https://www.mexc.com/api-docs/spot-v3/websocket-market-streams/",
+        "https://mexcdevelop.github.io/apidocs/spot_v3_en/"
+      ],
+      "documented": {
+        "messagesPerSecond": 100,
+        "maxSubscriptionsPerConnection": 30,
+        "heartbeat": { "kind": "client", "everySecondsAtMost": 60 }
+      },
+      "websocket": {
+        "host": "wbs-api.mexc.com",
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "maxSubscriptionsPerConnection": 30,
+          "subscribe": {
+            "mode": "batch",
+            "item": "\"spot@public.aggre.bookTicker.v3.api.pb@100ms@${ticker}\"",
+            "batchRequest": "{\"method\":\"SUBSCRIPTION\",\"params\":[${items}],\"id\":${id}}",
+            "maxItemsPerRequest": 10
+          },
+          "heartbeat": {
+            "message": "{\"method\":\"PING\"}",
+            "intervalSeconds": 25
+          }
+        }
+      }
+    },
+    "UPbit": {
+      "sources": [
+        "https://global-docs.upbit.com/reference/websocket-guide",
+        "https://global-docs.upbit.com/reference/rate-limits",
+        "https://global-docs.upbit.com/docs/websocket-best-practice"
+      ],
+      "documented": {
+        "messagesPerSecond": 5,
+        "messagesPerMinute": 100,
+        "connectionsPerSecond": 5,
+        "replaceSemantics": true,
+        "invalidCodeClosesConnection": true,
+        "heartbeat": { "kind": "client", "everySecondsAtMost": 120 },
+        "notes": "Singapore endpoint chosen for an Argentina-based operator (no Argentina region is listed); change host and tickers together to switch region."
+      },
+      "websocket": {
+        "host": "sg-api.upbit.com",
+        "url": "wss://${host}/websocket/v1",
+        "tickers": ["BTC-USDT", "ETH-USDT", "XRP-USDT", "SOL-USDT"],
+        "policy": {
+          "maxMessagesPerSecond": 1,
+          "maxMessagesPerMinute": 20,
+          "maxSubscriptionsPerConnection": 100,
+          "coalesceMs": 1000,
+          "subscribe": {
+            "mode": "replaceAll",
+            "item": "\"${ticker}\"",
+            "batchRequest": "[{\"ticket\":\"${uuid}\"},{\"type\":\"orderbook\",\"codes\":[${items}]},{\"format\":\"SIMPLE\"}]",
+            "maxItemsPerRequest": 100
+          },
+          "heartbeat": {
+            "message": "PING",
+            "intervalSeconds": 60,
+            "onlyWhenIdle": true,
+            "sendFunction": "sendUTF"
+          }
+        }
+      }
+    }
+  }
+}

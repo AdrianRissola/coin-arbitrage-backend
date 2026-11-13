@@ -2,7 +2,7 @@ const {
 	captureTimers,
 	connection,
 	deliver,
-	exchangeMarket,
+	exchangeMarket: makeMarket,
 	loadExchange,
 } = require('../support/ws-runtime.cjs');
 const { now } = require('../support/b2-fixtures.cjs');
@@ -10,6 +10,16 @@ const { now } = require('../support/b2-fixtures.cjs');
 let clock;
 let context;
 let market;
+const exchangeMarket = (name, overrides = {}) =>
+	makeMarket(name, {
+		policy: {
+			maxMessagesPerSecond: 100,
+			minConnectIntervalMs: 0,
+			coalesceMs: 0,
+			reconnect: { jitterRatio: 0 },
+		},
+		...overrides,
+	});
 const quote = last => ({ bid: null, ask: null, last, timestamp: Date.now() });
 const open = async (overrides = {}, tickers = ['BTC-USDT']) => {
 	market = exchangeMarket('Alpha', overrides);
@@ -184,14 +194,11 @@ test.each(['utf8', 'binary'])(
 		);
 	}
 );
-test.each(['utf8', 'binary'])(
-	'malformed %s JSON rejects before the production extraction catch',
-	async type => {
-		const socket = await open();
-		await expect(deliver(socket, 'not json', type)).rejects.toThrow(SyntaxError);
-		expect(context.module.getAllMarketTickerStream()).toEqual({});
-	}
-);
+test.each(['utf8', 'binary'])('malformed %s JSON is ignored', async type => {
+	const socket = await open();
+	await expect(deliver(socket, 'not json', type)).resolves.toBeUndefined();
+	expect(context.module.getAllMarketTickerStream()).toEqual({});
+});
 test.each([0, null, undefined, 'not a price'])(
 	'invalid price %p is swallowed without adding a stream record',
 	async price => {
@@ -336,7 +343,7 @@ test('repeated host connects do not construct a second client while connecting o
 	context.clients[0].emit('connect', socket);
 	await context.module.connectAndSend([market], ['BTC-USDT']);
 	expect(context.clients).toHaveLength(1);
-	expect(socket.sent).toEqual(['{"symbol":"BTC-USDT"}', '{"symbol":"BTC-USDT"}']);
+	expect(socket.sent).toEqual(['{"symbol":"BTC-USDT"}']);
 });
 test('unsupported ticker sends no subscription but still opens its configured host', async () => {
 	const socket = await open({}, ['LTC-USDT']);

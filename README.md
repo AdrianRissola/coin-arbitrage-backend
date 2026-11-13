@@ -89,6 +89,14 @@ npm start       # NODE_ENV=production; requires PROD_ALLOWED_ORIGINS
 
 `npm start` is what the `Procfile` runs.
 
+## Exchange WebSocket compliance policies
+
+Exchange limits and source links are recorded in `config/exchangeWebsocketPolicies.json`, with a `verifiedOn` date. Policies live in each market document at `com.api.websocket.policy`. Defaults are `maxMessagesPerSecond: 3`, `maxMessagesPerMinute: null`, `maxRequestsPerHour: null`, `postConnectDelayMs: 0`, `minConnectIntervalMs: 3000`, `coalesceMs: 250` and `maxSubscriptionsPerConnection: null`. `subscribe.mode` defaults to `perTicker`; `batch` and `replaceAll` require `batchRequest` and `item` templates. `subscribe.separator` defaults to `,`, while `maxItemsPerRequest` and `maxBytesPerRequest` default to `null`. The byte limit also applies to `perTicker` payloads. Subscription-ID acknowledgement feeds require `perTicker`. Templates can use per-connection `${id}`, `${nonce}`, `${time}` and `${uuid}` values in addition to `${ticker}` or `${items}`.
+
+The optional `heartbeat` sets a `message` and `intervalSeconds`, or a reply rule (`matchPath`, `matchValue`, `template`, `echoPath`) without a periodic message. `onlyWhenIdle` defaults to `false` and `sendFunction` defaults to the subscription send function. Legacy `pingFrequencyInSeconds` still works. Control messages bypass pacing after the post-connect delay but count against the token bucket and per-second and per-minute windows; the hourly budget counts subscriptions only. `reconnect` defaults are `baseDelayMs: 30000`, `factor: 2`, `maxDelayMs: 900000`, `jitterRatio: 0.2`, `stableAfterMs: 60000` and `rateLimitCooldownMs: 600000`.
+
+Run `npm run policies:apply` for a read-only dry run. Use `npm run policies:apply -- --apply` to write, optionally adding `--market <name>` or `--config <path>`. An apply backs up affected documents under `backups/` before updating only configured WebSocket fields. Restart the service or refresh its market cache after applying. Bitstamp and Gate.io publish no numeric subscribe rate limit; Crypto.com's session subscription cap is unpublished. The Upbit policy chooses the Singapore region; change host and supported tickers together when selecting another region.
+
 ## Arbitrage candidate analytics
 
 The sampler observes gross Ask-to-Bid spreads over time to identify routes worth further investigation. It keeps sparse per-route, per-bucket statistics in `arbitragestats`, including a seven-bin gross-percentage histogram (`[0.05,0.1)`, `[0.1,0.2)`, `[0.2,0.3)`, `[0.3,0.5)`, `[0.5,1)`, `[1,2)`, `[2,inf)`) and per-bin sums. `arbitragecoverages` stores per-ticker, per-bucket denominators with per-market fresh Ask and Bid counters. Both collections have a TTL index on `bucket`, driven by `STATS_RETENTION_DAYS`; changing retention later requires `collMod` or recreating the TTL index.

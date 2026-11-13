@@ -6,81 +6,18 @@ const logHelper = require('./logHelper');
 const marketHelper = require('./marketHelper');
 const protobufDecoder = require('./protobufDecoder');
 const logger = require('./logger');
+const { resolvePolicy } = require('./service/wsPolicy');
+const { createTemplateContext, renderTemplate } = require('./service/wsTemplates');
+const { planPayloads } = require('./service/wsSubscriptionPlanner');
+const { createOutbound, sendWsMessage } = require('./service/wsOutbound');
+const { computeReconnectDelay } = require('./service/wsReconnect');
 
-const RECONNECT_DELAY_IN_MS = 30000;
 const HOST_PLACEHOLDER = '$'.concat('{host}');
-const TICKER_PLACEHOLDER = '$'.concat('{ticker}');
-const webSocketClients = {};
-const connectionToPingInterval = new WeakMap();
 const webSocketConnections = {};
 const marketHostToMessage = {};
 const marketHostToTickerStreams = {};
-const marketHostToSubscriptionId = {};
-const marketHostToRequestedTickers = {};
-const reconnectTimeouts = {};
-const marketConnectionRequested = {};
-const marketToSyncSubscription = {};
-let connectMarket;
-
-const sendPing = connection => {
-	const market = marketsDBmanager.getMarketByWebsocketHost(connection.socket.servername);
-	console.log(
-		'connection.socket.servername: ',
-		JSON.stringify(connection.socket.servername, null, 4)
-	);
-	console.log('sending ping to: ', JSON.stringify(market.name, null, 4));
-	const { pingFrequencyInSeconds } = market.com.api.websocket;
-	if (pingFrequencyInSeconds) {
-		connectionToPingInterval.set(
-			connection,
-			setInterval(() => {
-				if (connection.connected) connection.sendUTF('ping');
-				else clearInterval(connectionToPingInterval.get(connection));
-			}, Math.max(1, pingFrequencyInSeconds - 1) * 1000)
-		);
-	}
-};
-
-const sendWsMessage = (connection, sendFunction, payload) => {
-	const sendWsFunction = !sendFunction ? 'sendUTF' : sendFunction;
-	const message = sendWsFunction === 'sendUTF' ? payload : Buffer.from(payload, 'utf8');
-	connection[sendWsFunction](message);
-};
-
-const subscribe = market => {
-	let tickerToSubscribe = null;
-	const ticker = market.tickerRequest.toUpperCase();
-	const availableTicker = market.com.api.websocket.tickers.filter(t => t === ticker)[0];
-
-	if (availableTicker) {
-		tickerToSubscribe = marketHelper.getMarketPairCurrency(market, 'websocket', ticker);
-	}
-
-	if (tickerToSubscribe) {
-		const tickerRequest = market.com.api.websocket.tickerRequest.replace(
-			TICKER_PLACEHOLDER,
-			tickerToSubscribe
-		);
-		const connection = webSocketConnections[market.com.api.websocket.host];
-		if (connection && connection.connected) {
-			console.log(
-				`SUBSCRIBING ${market.com.api.websocket.url.replace(
-					HOST_PLACEHOLDER,
-					market.com.api.websocket.host
-				)}: ${tickerRequest}`
-			);
-			sendWsMessage(connection, market.com.api.websocket.sendFunction, tickerRequest);
-			connection.currentTickerSubscription = ticker;
-			return true;
-		}
-		console.log(
-			`there is no connection for: ${market.com.api.websocket.host} when trying to subscribe: ${tickerRequest}`
-		);
-	} else {
-		console.log(`${market.com.api.websocket.host} is not supporting ${ticker}`);
-	}
-	return false;
-};
+const marketHosts = {};
+const marketHostToLastAttempt = {};
 
 const getSubscriptionId = (market, messageResponse) => {
 	let subscriptionId = null;
@@ -94,27 +31,24 @@ const getSubscriptionId = (market, messageResponse) => {
 	return subscriptionId;
 };
 
-const putSubscriptionId = (connection, market, messageResponse) => {
+const putSubscriptionId = (shard, market, messageResponse) => {
 	if (
 		market.com.api.websocket.pathToSubscriptionId &&
 		market.com.api.websocket.pathToSubscriptionId.length > 0
 	) {
 		const subscriptionId = getSubscriptionId(market, messageResponse);
 		if (subscriptionId) {
-			if (!marketHostToSubscriptionId[connection.socket.servername])
-				marketHostToSubscriptionId[connection.socket.servername] = {};
-			if (!marketHostToSubscriptionId[connection.socket.servername][subscriptionId])
-				marketHostToSubscriptionId[connection.socket.servername][subscriptionId] =
-					connection.currentTickerSubscription;
-			const queue = marketToSyncSubscription[connection.socket.servername];
+			if (!shard.subscriptionIds[subscriptionId] && shard.queue.pendingSent)
+				shard.subscriptionIds[subscriptionId] = shard.connection.currentTickerSubscription;
+			const queue = shard.queue;
 			if (
 				queue &&
 				queue.pendingTicker &&
-				marketHostToSubscriptionId[connection.socket.servername][subscriptionId] ===
-					queue.pendingTicker
+				shard.subscriptionIds[subscriptionId] === queue.pendingTicker
 			) {
 				queue.tickers.shift();
 				queue.pendingTicker = null;
+				queue.pendingSent = false;
 				return true;
 			}
 		}
@@ -125,18 +59,14 @@ const putSubscriptionId = (connection, market, messageResponse) => {
 const extractSide = (path, market, messageResponse, appTicker) => {
 	if (!path || path.length === 0) return null;
 	try {
-		const value = marketApiResponseHandler.extractNumberFromTarget(
-			path,
-			messageResponse,
-			{
-				marketTickerName: marketHelper.getMarketPairCurrency(
-					market,
-					'websocket',
-					appTicker || market.tickerRequest.toUpperCase()
-				),
-				valueType: 'number',
-			}
-		);
+		const value = marketApiResponseHandler.extractNumberFromTarget(path, messageResponse, {
+			marketTickerName: marketHelper.getMarketPairCurrency(
+				market,
+				'websocket',
+				appTicker || market.tickerRequest.toUpperCase()
+			),
+			valueType: 'number',
+		});
 		return typeof value === 'number' && !Number.isNaN(value) && value > 0 ? value : null;
 	} catch (error) {
 		return null;
@@ -154,7 +84,7 @@ const getQuote = (market, messageResponse, appTicker) => {
 	};
 };
 
-const getAppTicker = (market, messageResponse) => {
+const getAppTicker = (market, messageResponse, shard) => {
 	let appTicker = null;
 	const { pathToTicker } = market.com.api.websocket;
 	if (pathToTicker && pathToTicker.length > 0) {
@@ -168,10 +98,7 @@ const getAppTicker = (market, messageResponse) => {
 		);
 		appTicker = marketHelper.getAppTicker(market, 'websocket', marketTicker);
 	} else if (market.com.api.websocket.pathToSubscriptionId)
-		appTicker =
-			marketHostToSubscriptionId[market.com.api.websocket.host][
-				getSubscriptionId(market, messageResponse)
-			];
+		appTicker = shard.subscriptionIds[getSubscriptionId(market, messageResponse)];
 	// if (!appTicker) console.log('appTicker not found:', market.name, messageResponse);
 	return appTicker;
 };
@@ -186,8 +113,9 @@ const invalidateTickerQuote = (host, appTicker) => {
 	}
 };
 
-const putMessage = (connection, rawMessage, parsedMessage, market) => {
-	const appTicker = getAppTicker(market, parsedMessage);
+const putMessage = (connection, rawMessage, parsedMessage, market, shard) => {
+	const appTicker = getAppTicker(market, parsedMessage, shard);
+	if (!appTicker || !shard.assigned.has(appTicker)) return;
 	const host = connection.socket.servername;
 	const quote = getQuote(market, parsedMessage, appTicker);
 	const subscriptionId = getSubscriptionId(market, parsedMessage);
@@ -210,7 +138,7 @@ const putMessage = (connection, rawMessage, parsedMessage, market) => {
 		marketHostToMessage[connection.socket.servername].data.subscriptionId = {};
 	if (subscriptionId != null)
 		marketHostToMessage[connection.socket.servername].data.subscriptionId[subscriptionId] =
-			appTicker || marketHostToSubscriptionId[host]?.[subscriptionId];
+			appTicker || shard.subscriptionIds[subscriptionId];
 	const { tickerPrices } = marketHostToMessage[connection.socket.servername].data;
 	if (!tickerPrices) marketHostToMessage[connection.socket.servername].data.tickerPrices = {};
 	marketHostToMessage[connection.socket.servername].data.tickerPrices[appTicker] = quote;
@@ -229,35 +157,6 @@ const putMessage = (connection, rawMessage, parsedMessage, market) => {
 	};
 };
 
-const subscribeNext = market => {
-	const { host } = market.com.api.websocket;
-	const queue = marketToSyncSubscription[host];
-	if (!queue || !webSocketConnections[host]?.connected) return;
-	while (queue.tickers.length > 0 && !queue.pendingTicker) {
-		Object.assign(market, { tickerRequest: queue.tickers[0] });
-		if (subscribe(market))
-			queue.pendingTicker = webSocketConnections[host].currentTickerSubscription;
-		else queue.tickers.shift();
-	}
-};
-
-const clearReconnectTimeout = host => {
-	if (reconnectTimeouts[host]) {
-		clearTimeout(reconnectTimeouts[host]);
-		delete reconnectTimeouts[host];
-	}
-};
-
-const scheduleReconnect = market => {
-	const { host } = market.com.api.websocket;
-	if (!marketConnectionRequested[host] || reconnectTimeouts[host]) return;
-
-	reconnectTimeouts[host] = setTimeout(() => {
-		delete reconnectTimeouts[host];
-		connectMarket(market);
-	}, RECONNECT_DELAY_IN_MS);
-};
-
 const invalidateMarketStream = host => {
 	delete marketHostToTickerStreams[host];
 	const stream = marketHostToMessage[host];
@@ -269,139 +168,326 @@ const invalidateMarketStream = host => {
 	}
 };
 
-const handleConnection = (connection, market) => {
-	const acceptsMessages = () =>
-		webSocketConnections[connection.socket.servername] === connection &&
-		marketConnectionRequested[connection.socket.servername] &&
-		connection.connected;
-	sendPing(connection);
-	console.log(`Connection OK: ${connection.socket.servername}`);
+const refreshStatus = hostState => {
+	const connected = hostState.shards.find(shard => shard.connection?.connected);
+	if (connected) webSocketConnections[hostState.host] = connected.connection;
+	else {
+		const connecting = hostState.shards.some(shard => shard.client || shard.waiting);
+		webSocketConnections[hostState.host] = {
+			connected: false,
+			state: connecting ? 'connecting' : 'closed',
+			closeDescription: connecting ? 'connecting' : hostState.closeDescription,
+		};
+	}
+	Object.assign(hostState.market, { connected: !!connected });
+};
 
-	connection.on('error', error => {
-		if (webSocketConnections[connection.socket.servername] !== connection) return;
-		invalidateMarketStream(connection.socket.servername);
-		console.log(`Connection Error: ${connection.socket.servername} - ${JSON.stringify(error)}`);
-	});
-
-	connection.on('close', () => {
-		clearInterval(connectionToPingInterval.get(connection));
-		connectionToPingInterval.delete(connection);
-		if (webSocketConnections[connection.socket.servername] !== connection) return;
-		Object.assign(market, { connected: false });
-		invalidateMarketStream(connection.socket.servername);
-		console.log(
-			'Connection Closed:',
-			connection.socket.servername,
-			'. closeDescription:',
-			connection.closeDescription,
-			'. closeReasonCode:',
-			connection.closeReasonCode
+const invalidateShard = shard => {
+	const { hostState } = shard;
+	if (hostState.shards.length === 1) {
+		invalidateMarketStream(hostState.host);
+		return;
+	}
+	shard.assigned.forEach(ticker => invalidateTickerQuote(hostState.host, ticker));
+	const stream = marketHostToMessage[hostState.host];
+	if (stream)
+		stream.connected = hostState.shards.some(
+			other => other !== shard && other.connection?.connected
 		);
-		scheduleReconnect(market);
-	});
+};
 
+const enqueueSubscriptions = (shard, tickers) => {
+	if (!tickers.length || !shard.connection?.connected) return 0;
+	const { hostState } = shard;
+	const { market, policy } = hostState;
+	const websocket = market.com.api.websocket;
+	const marketTickers = tickers.map(ticker =>
+		marketHelper.getMarketPairCurrency(market, 'websocket', ticker)
+	);
+	const skipped = new Set();
+	const factories = [];
+	const payloads = planPayloads({
+		websocket,
+		policy,
+		marketTickers,
+		context: shard.context,
+		onSkipped: ticker => skipped.add(ticker),
+		onPayload: (payload, render) => factories.push(render),
+	});
+	const included = tickers.filter((ticker, index) => !skipped.has(marketTickers[index]));
+	included.forEach(ticker => shard.sent.add(ticker));
+	payloads.forEach((payload, index) => {
+		const ticker = policy.subscribe.mode === 'perTicker' ? included[index] : included.at(-1);
+		shard.outbound.enqueue(payload, { kind: 'subscribe', ticker, render: factories[index] });
+	});
+	return payloads.length;
+};
+
+const subscribeNext = shard => {
+	if (!shard.connection?.connected || shard.queue.pendingTicker || !shard.queue.tickers.length)
+		return;
+	while (shard.queue.tickers.length && !shard.queue.pendingTicker) {
+		const ticker = shard.queue.tickers[0];
+		shard.queue.pendingTicker = ticker;
+		shard.queue.pendingSent = false;
+		if (!enqueueSubscriptions(shard, [ticker])) {
+			shard.queue.pendingTicker = null;
+			shard.queue.tickers.shift();
+		}
+	}
+};
+
+const planSubscriptions = (shard, initial = false) => {
+	if (!shard.connection?.connected || shard.subscriptionStartTimer) return;
+	const unsent = [...shard.assigned].filter(ticker => !shard.sent.has(ticker));
+	if (!unsent.length) return;
+	if (!initial && shard.hostState.policy.coalesceMs > 0) {
+		if (!shard.coalesceTimer)
+			shard.coalesceTimer = setTimeout(() => {
+				shard.coalesceTimer = null;
+				planSubscriptions(shard, true);
+			}, shard.hostState.policy.coalesceMs);
+		return;
+	}
+	const websocket = shard.hostState.market.com.api.websocket;
+	if (websocket.pathToSubscriptionId?.length) {
+		const queued = new Set(shard.queue.tickers);
+		unsent.forEach(ticker => {
+			if (!queued.has(ticker)) shard.queue.tickers.push(ticker);
+		});
+		subscribeNext(shard);
+		return;
+	}
+	const tickers =
+		shard.hostState.policy.subscribe.mode === 'replaceAll' ? [...shard.assigned] : unsent;
+	enqueueSubscriptions(shard, tickers);
+};
+
+const valueAt = (value, path) => path.reduce((current, key) => current?.[key], value);
+
+const startHeartbeat = shard => {
+	const { heartbeat } = shard.hostState.policy;
+	if (!heartbeat || heartbeat.intervalSeconds === null) return;
+	let lastCount = shard.inboundCount;
+	shard.heartbeatTimer = setInterval(() => {
+		if (!shard.connection?.connected) {
+			clearInterval(shard.heartbeatTimer);
+			shard.heartbeatTimer = null;
+			return;
+		}
+		const idle = lastCount === shard.inboundCount;
+		lastCount = shard.inboundCount;
+		if (heartbeat.onlyWhenIdle && !idle) return;
+		shard.outbound.enqueue(renderTemplate(heartbeat.message, shard.context.next()), {
+			kind: 'control',
+			sendFunction: heartbeat.sendFunction,
+		});
+	}, heartbeat.intervalSeconds * 1000);
+};
+
+const cleanupShard = shard => {
+	if (shard.heartbeatTimer) clearInterval(shard.heartbeatTimer);
+	if (shard.coalesceTimer) clearTimeout(shard.coalesceTimer);
+	if (shard.subscriptionStartTimer) clearTimeout(shard.subscriptionStartTimer);
+	shard.heartbeatTimer = null;
+	shard.coalesceTimer = null;
+	shard.subscriptionStartTimer = null;
+	shard.outbound?.close();
+	shard.outbound = null;
+};
+
+let queueConnect;
+const scheduleReconnect = (shard, error) => {
+	const { hostState } = shard;
+	if (!hostState.active || shard.reconnectTimer) return;
+	const lifetimeMs = shard.connectedAt === null ? 0 : Date.now() - shard.connectedAt;
+	if (lifetimeMs >= hostState.policy.reconnect.stableAfterMs) shard.failures = 0;
+	const delay = computeReconnectDelay({
+		policy: hostState.policy.reconnect,
+		failures: shard.failures,
+		lifetimeMs,
+		error,
+	});
+	shard.failures += 1;
+	shard.connectedAt = null;
+	shard.reconnectTimer = setTimeout(() => {
+		shard.reconnectTimer = null;
+		queueConnect(shard);
+	}, delay);
+};
+
+const handleConnection = (shard, connection) => {
+	const { hostState } = shard;
+	const { market, policy } = hostState;
+	const acceptsMessages = () =>
+		hostState.active && shard.connection === connection && connection.connected;
+	shard.context = createTemplateContext();
+	shard.sent = new Set();
+	shard.subscriptionIds = {};
+	shard.queue = { tickers: [], pendingTicker: null, pendingSent: false };
+	shard.inboundCount = 0;
+	shard.echoMissingLogged = false;
+	shard.lastInboundAt = Date.now();
+	shard.outbound = createOutbound({
+		policy,
+		send: (payload, options) => {
+			if (!acceptsMessages()) return;
+			const actual = options.render ? options.render(Date.now()) : payload;
+			const maxBytes = policy.subscribe.maxBytesPerRequest;
+			if (
+				options.kind === 'subscribe' &&
+				maxBytes &&
+				Buffer.byteLength(actual, 'utf8') > maxBytes
+			) {
+				console.log('Subscription payload exceeds configured byte limit');
+				return;
+			}
+			if (options.ticker) {
+				Object.assign(market, { tickerRequest: options.ticker });
+				connection.currentTickerSubscription = options.ticker;
+				if (shard.queue.pendingTicker === options.ticker) shard.queue.pendingSent = true;
+			}
+			sendWsMessage(
+				connection,
+				options.sendFunction || market.com.api.websocket.sendFunction,
+				actual
+			);
+		},
+	});
+	startHeartbeat(shard);
+	console.log(`Connection OK: ${hostState.host}`);
+	connection.on('error', error => {
+		if (shard.connection !== connection) return;
+		invalidateShard(shard);
+		console.log(`Connection Error: ${hostState.host} - ${JSON.stringify(error)}`);
+	});
+	connection.on('close', () => {
+		if (shard.connection !== connection) return;
+		cleanupShard(shard);
+		shard.connection = null;
+		invalidateShard(shard);
+		hostState.closeDescription = connection.closeDescription;
+		refreshStatus(hostState);
+		scheduleReconnect(shard);
+	});
 	connection.on('message', async message => {
 		if (!acceptsMessages()) return;
-		if (message.type === 'utf8' || message.type === 'binary') {
-			let parsedMessage = null;
-
-			if (message.type === 'utf8') {
-				parsedMessage = JSON.parse(message.utf8Data);
-			}
-
-			if (message.type === 'binary') {
+		shard.inboundCount += 1;
+		shard.lastInboundAt = Date.now();
+		try {
+			let parsedMessage;
+			if (message.type === 'utf8') parsedMessage = JSON.parse(message.utf8Data);
+			else if (message.type === 'binary') {
 				const buffer = Buffer.from(message.binaryData);
 				parsedMessage = market.com.api.websocket.protobuf
 					? protobufDecoder.decodeAggreBookTicker(buffer)
 					: JSON.parse(buffer.toString());
+			} else return;
+			const reply = policy.heartbeat?.reply;
+			if (reply && String(valueAt(parsedMessage, reply.matchPath)) === reply.matchValue) {
+				const echoId = valueAt(parsedMessage, reply.echoPath);
+				if (reply.template.includes('$'.concat('{echoId}')) && echoId == null) {
+					if (!shard.echoMissingLogged) {
+						console.log(
+							`WebSocket heartbeat reply missing echo value for ${hostState.host}`
+						);
+						shard.echoMissingLogged = true;
+					}
+					return;
+				}
+				shard.outbound.enqueue(
+					renderTemplate(reply.template, {
+						...shard.context.next(),
+						echoId,
+					}),
+					{ kind: 'control', sendFunction: policy.heartbeat.sendFunction }
+				);
+				return;
 			}
-
-			const foundMmarket = marketsDBmanager.getMarketByWebsocketHost(
-				connection.socket.servername
-			);
-
-			logger.logDataByHost(connection.socket.servername, parsedMessage);
-
-			try {
-				if (putSubscriptionId(connection, foundMmarket, parsedMessage))
-					subscribeNext(foundMmarket);
-				if (!acceptsMessages()) return;
-
-				putMessage(connection, message, parsedMessage, market);
-
-				logHelper.logMarketTickerStream(marketHostToMessage);
-			} catch (error) {
-				// console.log(error.description);
-			}
+			const foundMmarket = marketsDBmanager.getMarketByWebsocketHost(hostState.host);
+			logger.logDataByHost(hostState.host, parsedMessage);
+			if (putSubscriptionId(shard, foundMmarket, parsedMessage)) subscribeNext(shard);
+			if (!acceptsMessages()) return;
+			putMessage(connection, message, parsedMessage, market, shard);
+			logHelper.logMarketTickerStream(marketHostToMessage);
+		} catch (error) {
+			// console.log(error.description);
 		}
 	});
-
-	const { host, pathToSubscriptionId } = market.com.api.websocket;
-	const tickers = [...(marketHostToRequestedTickers[host] || [])];
-	if (pathToSubscriptionId && pathToSubscriptionId.length > 0) {
-		marketToSyncSubscription[host] = { tickers, pendingTicker: null };
-		marketHostToSubscriptionId[host] = {};
-		subscribeNext(market);
-	} else
-		tickers.forEach(ticker => {
-			Object.assign(market, { tickerRequest: ticker });
-			subscribe(market);
-		});
+	if (policy.postConnectDelayMs)
+		shard.subscriptionStartTimer = setTimeout(() => {
+			shard.subscriptionStartTimer = null;
+			planSubscriptions(shard, true);
+		}, policy.postConnectDelayMs);
+	else planSubscriptions(shard, true);
 };
 
-connectMarket = market => {
-	const { host } = market.com.api.websocket;
-	const currentConnection = webSocketConnections[host];
-	if (
-		currentConnection &&
-		(currentConnection.connected || currentConnection.state === 'connecting')
-	)
-		return false;
-
-	clearReconnectTimeout(host);
-	marketConnectionRequested[host] = true;
-	webSocketConnections[host] = {
-		connected: false,
-		closeDescription: 'connecting',
-		state: 'connecting',
-	};
-
-	const marketClient = new WebSocketClient();
-	webSocketClients[host] = marketClient;
-
-	const handleConnectFailed = error => {
-		if (!marketConnectionRequested[host] || webSocketClients[host] !== marketClient) return;
+const connectShard = shard => {
+	const { hostState } = shard;
+	if (!hostState.active || shard.client || shard.connection?.connected) return;
+	const { market, host } = hostState;
+	hostState.lastAttemptAt = Date.now();
+	marketHostToLastAttempt[host] = hostState.lastAttemptAt;
+	const client = new WebSocketClient();
+	shard.client = client;
+	refreshStatus(hostState);
+	const failed = error => {
+		if (!hostState.active || shard.client !== client) return;
 		console.log(`connectFailed for: ${host} ${error.toString()}`);
-		Object.assign(market, { connected: false });
-		if (webSocketClients[host] === marketClient) delete webSocketClients[host];
-		webSocketConnections[host] = {
-			connected: false,
-			closeDescription: error.toString(),
-			state: 'closed',
-		};
-		scheduleReconnect(market);
+		shard.client = null;
+		hostState.closeDescription = error.toString();
+		refreshStatus(hostState);
+		scheduleReconnect(shard, error);
 	};
-
-	marketClient.on('connectFailed', handleConnectFailed);
-	marketClient.on('connect', connection => {
-		if (!marketConnectionRequested[host] || webSocketClients[host] !== marketClient) {
+	client.on('connectFailed', failed);
+	client.on('connect', connection => {
+		if (!hostState.active || shard.client !== client) {
 			connection.close();
 			return;
 		}
-		delete webSocketClients[host];
-		webSocketConnections[host] = connection;
-		Object.assign(market, { connected: true });
-		handleConnection(connection, market);
+		shard.client = null;
+		shard.connection = connection;
+		shard.connectedAt = Date.now();
+		refreshStatus(hostState);
+		handleConnection(shard, connection);
 	});
-
 	const url = market.com.api.websocket.url.replace(HOST_PLACEHOLDER, host);
 	console.log(`connecting to: ${market.name} with url: ${url}`);
 	try {
-		marketClient.connect(url);
+		client.connect(url);
 	} catch (error) {
-		handleConnectFailed(error);
+		failed(error);
 	}
-	return true;
+};
+
+const drainConnectQueue = hostState => {
+	if (hostState.connectTimer) clearTimeout(hostState.connectTimer);
+	hostState.connectTimer = null;
+	if (!hostState.active || !hostState.connectQueue.length) return;
+	const delay =
+		hostState.lastAttemptAt === null
+			? 0
+			: Math.max(
+					0,
+					hostState.lastAttemptAt + hostState.policy.minConnectIntervalMs - Date.now()
+			  );
+	if (delay) {
+		hostState.connectTimer = setTimeout(() => drainConnectQueue(hostState), delay);
+		return;
+	}
+	const shard = hostState.connectQueue.shift();
+	shard.waiting = false;
+	connectShard(shard);
+	if (hostState.connectQueue.length) drainConnectQueue(hostState);
+};
+
+queueConnect = shard => {
+	if (!shard.hostState.active || shard.waiting || shard.client || shard.connection?.connected)
+		return;
+	shard.waiting = true;
+	shard.hostState.connectQueue.push(shard);
+	refreshStatus(shard.hostState);
+	drainConnectQueue(shard.hostState);
 };
 
 exports.getMarketTickerStream = (marketsNames, ticker) => {
@@ -416,7 +502,6 @@ exports.getMarketTickerStream = (marketsNames, ticker) => {
 			(!websocketHosts || websocketHosts.includes(host)) &&
 			stream &&
 			marketHostToMessage[host].data.tickerPrices?.[ticker.toUpperCase()] &&
-			marketHostToMessage[host].data.price &&
 			marketHostToMessage[host].connected
 		)
 			result[host] = stream;
@@ -430,46 +515,117 @@ exports.getAllMarketTickerStream = () => marketHostToMessage;
 exports.getWebSocketConnections = () => dtoConverter.toConnectionsDto(webSocketConnections);
 
 const stopMarketConnection = host => {
-	marketConnectionRequested[host] = false;
+	const hostState = marketHosts[host];
+	if (!hostState) return;
+	hostState.active = false;
 	invalidateMarketStream(host);
-	clearReconnectTimeout(host);
-	delete marketToSyncSubscription[host];
-	delete marketHostToSubscriptionId[host];
-	delete marketHostToRequestedTickers[host];
-	if (webSocketClients[host]) {
-		webSocketClients[host].abort();
-		delete webSocketClients[host];
-	}
+	if (hostState.connectTimer) clearTimeout(hostState.connectTimer);
+	hostState.shards.forEach(shard => {
+		if (shard.reconnectTimer) clearTimeout(shard.reconnectTimer);
+		cleanupShard(shard);
+		const client = shard.client;
+		const connection = shard.connection;
+		shard.client = null;
+		shard.connection = null;
+		if (client) client.abort();
+		if (connection?.connected) connection.close();
+	});
+	Object.assign(hostState.market, { connected: false });
+	delete marketHosts[host];
+	webSocketConnections[host] = {
+		connected: false,
+		state: 'closed',
+		closeDescription: 'closed by request',
+	};
 };
 
-const addTickerSubscription = async (markets, tickers) => {
-	markets.forEach(market => {
-		const { host, pathToSubscriptionId } = market.com.api.websocket;
-		if (!marketHostToRequestedTickers[host]) marketHostToRequestedTickers[host] = new Set();
-		tickers.forEach(ticker => marketHostToRequestedTickers[host].add(ticker.toUpperCase()));
-		if (!webSocketConnections[host]?.connected) return;
-		if (pathToSubscriptionId && pathToSubscriptionId.length > 0) {
-			if (!marketToSyncSubscription[host]) marketToSyncSubscription[host] = { tickers: [] };
-			marketToSyncSubscription[host].tickers.push(...tickers);
-			subscribeNext(market);
-		} else {
-			tickers.forEach(ticker => {
-				Object.assign(market, { tickerRequest: ticker });
-				subscribe(market);
-			});
-		}
-	});
+const createShard = hostState => {
+	const shard = {
+		hostState,
+		index: hostState.shards.length,
+		assigned: new Set(),
+		sent: new Set(),
+		connection: null,
+		client: null,
+		outbound: null,
+		context: null,
+		queue: { tickers: [], pendingTicker: null, pendingSent: false },
+		subscriptionIds: {},
+		failures: 0,
+		connectedAt: null,
+		lastInboundAt: null,
+		reconnectTimer: null,
+		coalesceTimer: null,
+		heartbeatTimer: null,
+		subscriptionStartTimer: null,
+		waiting: false,
+	};
+	hostState.shards.push(shard);
+	return shard;
 };
 
 exports.connectAndSend = async (markets, tickers) => {
-	await addTickerSubscription(markets, tickers);
-
 	markets.forEach(market => {
-		Object.assign(market, { connected: false, tickerRequest: tickers[0] });
+		const websocket = market.com.api.websocket;
+		const { host } = websocket;
+		let policy;
+		try {
+			policy = resolvePolicy(websocket);
+		} catch (error) {
+			console.log(`wsPolicy invalid for ${host}: ${error.message}`);
+			stopMarketConnection(host);
+			Object.assign(market, { connected: false });
+			webSocketConnections[host] = {
+				connected: false,
+				state: 'closed',
+				closeDescription: `invalid policy: ${error.message}`,
+			};
+			return;
+		}
+		let hostState = marketHosts[host];
+		if (!hostState) {
+			hostState = {
+				host,
+				market,
+				policy,
+				requested: new Set(),
+				shards: [],
+				connectQueue: [],
+				connectTimer: null,
+				lastAttemptAt: marketHostToLastAttempt[host] ?? null,
+				active: true,
+			};
+			marketHosts[host] = hostState;
+			createShard(hostState);
+		}
+		Object.assign(market, {
+			connected: hostState.shards.some(shard => shard.connection?.connected),
+			tickerRequest: tickers[0],
+		});
+		const limit = Math.min(
+			hostState.policy.maxSubscriptionsPerConnection || Infinity,
+			hostState.policy.subscribe.mode === 'replaceAll'
+				? hostState.policy.subscribe.maxItemsPerRequest || Infinity
+				: Infinity
+		);
+		tickers.forEach(value => {
+			const ticker = value.toUpperCase();
+			if (!websocket.tickers.includes(ticker)) {
+				console.log(`${host} is not supporting ${ticker}`);
+				return;
+			}
+			if (hostState.requested.has(ticker)) return;
+			hostState.requested.add(ticker);
+			const shard =
+				hostState.shards.find(candidate => candidate.assigned.size < limit) ||
+				createShard(hostState);
+			shard.assigned.add(ticker);
+			planSubscriptions(shard);
+		});
+		hostState.shards.forEach(shard => {
+			if (!shard.connection && !shard.client && !shard.reconnectTimer) queueConnect(shard);
+		});
 	});
-
-	markets.forEach(market => connectMarket(market));
-
 	return Object.keys(webSocketConnections).length > 0
 		? dtoConverter.toConnectionsDto(webSocketConnections)
 		: 'connecting';
@@ -486,15 +642,8 @@ exports.close = async websocketsActions => {
 	}
 	hosts.forEach(host => {
 		stopMarketConnection(host);
-		const connection = webSocketConnections[host];
-		if (connection?.connected) connection.close();
-		else if (connection?.state === 'connecting') {
-			webSocketConnections[host] = {
-				connected: false,
-				state: 'closed',
-				closeDescription: 'closed by request',
-			};
-		}
 	});
 	return dtoConverter.toConnectionsDto(webSocketConnections);
 };
+
+exports.computeReconnectDelay = computeReconnectDelay;
