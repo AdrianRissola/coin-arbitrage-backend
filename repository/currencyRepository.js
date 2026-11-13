@@ -46,4 +46,5 @@ const saveInCahce = currencies => {
 module.exports = {
 	getAll,
 	save,
+	ready: init,
 };

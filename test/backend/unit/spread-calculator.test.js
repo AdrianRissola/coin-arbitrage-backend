@@ -1,0 +1,89 @@
+const { computeSpreads } = require('../../../service/spreadCalculator');
+
+const quote = (platform, bid, ask, timestamp) => ({
+	platform,
+	ticker: 'BTC-USDT',
+	bid,
+	ask,
+	timestamp,
+});
+const route = spread => [spread.buyMarket, spread.sellMarket];
+
+test('every ordered cross-market pair is returned, including negative spreads', () => {
+	const spreads = computeSpreads([quote('A', 99, 100), quote('B', 104, 105)]);
+	expect(spreads.map(route)).toEqual([
+		['A', 'B'],
+		['B', 'A'],
+	]);
+	expect(spreads.map(spread => spread.grossPct)).toEqual([4, (100 * (99 - 105)) / 105]);
+	expect(spreads[1].grossPct).toBeLessThan(0);
+});
+
+test('gross percentage is relative to the buy Ask, never the sell Bid', () => {
+	const [spread] = computeSpreads([quote('A', 90, 100), quote('B', 150, 160)]);
+	expect(spread).toMatchObject({
+		buyMarket: 'A',
+		sellMarket: 'B',
+		buyAsk: 100,
+		sellBid: 150,
+		grossPct: 50,
+		ticker: 'BTC-USDT',
+	});
+});
+
+test('a market without an Ask cannot buy and a market without a Bid cannot sell', () => {
+	const spreads = computeSpreads([
+		quote('OnlyAsk', null, 100),
+		quote('OnlyBid', 110, null),
+		quote('Both', 109, 111),
+	]);
+	expect(spreads.map(route)).toEqual([
+		['OnlyAsk', 'OnlyBid'],
+		['OnlyAsk', 'Both'],
+		['Both', 'OnlyBid'],
+	]);
+});
+
+test.each([[0], [-1], [NaN], [Infinity], ['100'], [null], [undefined]])(
+	'%p is not a valid executable price',
+	invalid => {
+		expect(computeSpreads([quote('A', invalid, invalid), quote('B', 105, 105)])).toEqual([]);
+	}
+);
+
+test('a market is never compared with itself', () => {
+	expect(computeSpreads([quote('A', 99, 100), quote('A', 120, 121)])).toEqual([]);
+});
+
+test.each([[undefined], [null], [[]], [[quote('A', 99, 100)]], ['not an array']])(
+	'insufficient input %j yields no spreads',
+	input => {
+		expect(computeSpreads(input)).toEqual([]);
+	}
+);
+
+test('skew is the absolute timestamp difference and gates evaluability', () => {
+	const quotes = [quote('A', 99, 100, 10000), quote('B', 105, 106, 13000)];
+	const [buyA] = computeSpreads(quotes, { maxSkewMs: 3000 });
+	expect(buyA).toMatchObject({ skewMs: 3000, evaluable: true });
+	const [staleA, staleB] = computeSpreads(quotes, { maxSkewMs: 2999 });
+	expect([staleA.evaluable, staleB.evaluable]).toEqual([false, false]);
+	expect(staleA.grossPct).toBe(5);
+});
+
+test('without a skew limit, or without timestamps, a spread stays evaluable', () => {
+	const [unlimited] = computeSpreads([quote('A', 99, 100, 1), quote('B', 105, 106, 900000)]);
+	expect(unlimited.evaluable).toBe(true);
+	const [untimed] = computeSpreads([quote('A', 99, 100), quote('B', 105, 106)], {
+		maxSkewMs: 1,
+	});
+	expect(untimed).toMatchObject({ skewMs: null, ageMs: null, evaluable: true });
+});
+
+test('age is measured from the older quote and clamped at zero for future timestamps', () => {
+	const quotes = [quote('A', 99, 100, 9000), quote('B', 105, 106, 9800)];
+	expect(computeSpreads(quotes, { now: 10000 })[0].ageMs).toBe(1000);
+	const future = [quote('A', 99, 100, 20000), quote('B', 105, 106, 21000)];
+	expect(computeSpreads(future, { now: 10000 })[0].ageMs).toBe(0);
+	expect(computeSpreads(quotes)[0].ageMs).toBeNull();
+});

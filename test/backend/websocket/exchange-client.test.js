@@ -36,6 +36,109 @@ afterEach(async () => {
 	}
 });
 
+const multiTickers = ['BTC-USDT', 'ETH-USD', 'LTC-USDT', 'XRP-USDT'];
+const multiPayloads = tickers => tickers.map(ticker => `{"symbol":"${ticker}"}`);
+const multiMarkets = [
+	['plain', { tickers: multiTickers }],
+	['queue', { tickers: multiTickers, pathToTicker: [], pathToSubscriptionId: ['id'] }],
+];
+const acknowledge = (socket, overrides, count, start = 1) => {
+	if (overrides.pathToSubscriptionId)
+		return Array.from({ length: count }, (_, index) => index + start).reduce(
+			(previous, id) => previous.then(() => deliver(socket, { id })),
+			Promise.resolve()
+		);
+	return Promise.resolve();
+};
+const reconnect = async socket => {
+	socket.close();
+	const [timer] = clock.timeouts.keys();
+	expect(timer.delay).toBe(30000);
+	await clock.run(timer);
+	const next = connection('alpha.invalid');
+	context.clients[1].emit('connect', next);
+	return next;
+};
+
+test.each(multiMarkets)(
+	'%s fresh connection subscribes all requested tickers',
+	async (kind, config) => {
+		const socket = await open(config, multiTickers.slice(0, 3));
+		await acknowledge(socket, config, 3);
+		expect(socket.sent).toEqual(multiPayloads(multiTickers.slice(0, 3)));
+	}
+);
+
+test.each(multiMarkets)('%s reconnect restores all requested tickers', async (kind, config) => {
+	const socket = await open(config, multiTickers.slice(0, 3));
+	await acknowledge(socket, config, 3);
+	const next = await reconnect(socket);
+	await acknowledge(next, config, 3);
+	expect(next.sent).toEqual(multiPayloads(multiTickers.slice(0, 3)));
+});
+
+test.each(multiMarkets)(
+	'%s later ticker request is additive through reconnect',
+	async (kind, config) => {
+		const socket = await open(config, multiTickers.slice(0, 3));
+		await acknowledge(socket, config, 3);
+		await context.module.connectAndSend([market], [multiTickers[3]]);
+		await acknowledge(socket, config, 1, 4);
+		expect(socket.sent).toContain(multiPayloads([multiTickers[3]])[0]);
+		const next = await reconnect(socket);
+		await acknowledge(next, config, 4);
+		expect(next.sent).toEqual(multiPayloads(multiTickers));
+	}
+);
+
+test.each(multiMarkets)(
+	'%s requests during a pending connection are retained',
+	async (kind, config) => {
+		market = exchangeMarket('Alpha', config);
+		context.manager.setMarketsFromDB([market]);
+		await context.module.connectAndSend([market], multiTickers.slice(0, 3));
+		await context.module.connectAndSend([market], [multiTickers[3]]);
+		const socket = connection('alpha.invalid');
+		context.clients[0].emit('connect', socket);
+		await acknowledge(socket, config, 4);
+		expect(socket.sent).toEqual(multiPayloads(multiTickers));
+	}
+);
+
+test.each(multiMarkets)('%s explicit stop forgets requested tickers', async (kind, config) => {
+	await open(config, multiTickers.slice(0, 3));
+	await context.module.close({ allMarkets: true });
+	await context.module.connectAndSend([market], [multiTickers[3]]);
+	const socket = connection('alpha.invalid');
+	context.clients[1].emit('connect', socket);
+	await acknowledge(socket, config, 1);
+	expect(socket.sent).toEqual(multiPayloads([multiTickers[3]]));
+});
+
+test('overlapping requests retain each host selection and ticker', async () => {
+	const alpha = exchangeMarket('Alpha');
+	const beta = exchangeMarket('Beta');
+	context.manager.setMarketsFromDB([alpha, beta]);
+	await Promise.all([
+		context.module.connectAndSend([alpha], ['BTC-USDT']),
+		context.module.connectAndSend([beta], ['ETH-USD']),
+	]);
+	const alphaSocket = connection('alpha.invalid');
+	const betaSocket = connection('beta.invalid');
+	context.clients[0].emit('connect', alphaSocket);
+	context.clients[1].emit('connect', betaSocket);
+	expect(alphaSocket.sent).toEqual(['{"symbol":"BTC-USDT"}']);
+	expect(betaSocket.sent).toEqual(['{"symbol":"ETH-USD"}']);
+});
+
+test.each(multiMarkets)('%s reconnect deduplicates ticker case variants', async (kind, config) => {
+	const socket = await open(config, ['btc-usdt', 'BTC-USDT']);
+	await acknowledge(socket, config, 1);
+	const next = await reconnect(socket);
+	await acknowledge(next, config, 1);
+	expect(next.sent).toEqual(['{"symbol":"BTC-USDT"}']);
+});
+
 test('real exchange module replaces host/ticker templates and uses UTF8 by default', async () => {
 	const socket = await open();
 	expect(context.clients[0].connect).toHaveBeenCalledWith('wss://alpha.invalid/feed');
@@ -128,7 +231,7 @@ test('subscription-ID acknowledgements retain independent ticker-price associati
 	expect(context.clients).toHaveLength(1);
 });
 test.each(['utf8', 'binary'])(
-	'ID queue drains in request order through %s confirmations without advancing on old prices',
+	'ID queue drains unique requests through %s confirmations without advancing on old prices',
 	async type => {
 		const socket = await open({ pathToTicker: [], pathToSubscriptionId: ['id'] }, [
 			'BTC-USDT',
@@ -141,14 +244,10 @@ test.each(['utf8', 'binary'])(
 		await deliver(socket, { id: 7, price: 81 }, type);
 		expect(socket.sent).toHaveLength(2);
 		await deliver(socket, { id: 9, price: 100 }, type);
-		expect(socket.sent).toEqual([
-			'{"symbol":"BTC-USDT"}',
-			'{"symbol":"ETH-USD"}',
-			'{"symbol":"BTC-USDT"}',
-		]);
+		expect(socket.sent).toHaveLength(2);
 		await deliver(socket, { id: 7, price: 82 }, type);
 		await deliver(socket, { id: 9, price: 101 }, type);
-		expect(socket.sent).toHaveLength(3);
+		expect(socket.sent).toHaveLength(2);
 		expect(
 			context.module.getAllMarketTickerStream()['alpha.invalid'].data.tickerPrices
 		).toEqual({
@@ -196,7 +295,7 @@ test('ID queues and reused numeric IDs are independent across exchange hosts', a
 	await deliver(beta, { id: 7 });
 	expect(beta.sent).toEqual(['{"symbol":"BTC-USDT"}', '{"symbol":"ETH-USD"}']);
 });
-test('reconnect retries the unconfirmed ID request and resets old connection ID mappings', async () => {
+test('reconnect restores confirmed and unconfirmed ID requests and resets old ID mappings', async () => {
 	const first = await open({ pathToTicker: [], pathToSubscriptionId: ['id'] }, [
 		'BTC-USDT',
 		'ETH-USD',
@@ -207,11 +306,11 @@ test('reconnect retries the unconfirmed ID request and resets old connection ID 
 	await clock.run([...clock.timeouts.keys()][0]);
 	const second = connection('alpha.invalid');
 	context.clients[1].emit('connect', second);
-	expect(second.sent).toEqual(['{"symbol":"ETH-USD"}']);
+	expect(second.sent).toEqual(['{"symbol":"BTC-USDT"}']);
 	await deliver(second, { id: 7, price: 100 });
-	expect(second.sent).toEqual(['{"symbol":"ETH-USD"}', '{"symbol":"BTC-USDT"}']);
+	expect(second.sent).toEqual(['{"symbol":"BTC-USDT"}', '{"symbol":"ETH-USD"}']);
 	expect(context.module.getAllMarketTickerStream()['alpha.invalid'].data.tickerPrices).toEqual({
-		'ETH-USD': quote(100),
+		'BTC-USDT': quote(100),
 	});
 });
 test('explicit close-all discards abandoned ID requests before a fresh connection', async () => {

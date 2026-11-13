@@ -16,9 +16,9 @@ const webSocketConnections = {};
 const marketHostToMessage = {};
 const marketHostToTickerStreams = {};
 const marketHostToSubscriptionId = {};
+const marketHostToRequestedTickers = {};
 const reconnectTimeouts = {};
 const marketConnectionRequested = {};
-let marketsToConnect = null;
 const marketToSyncSubscription = {};
 let connectMarket;
 
@@ -336,13 +336,17 @@ const handleConnection = (connection, market) => {
 		}
 	});
 
-	const queue = marketToSyncSubscription[connection.socket.servername];
-	if (queue) {
-		queue.pendingTicker = null;
-		marketHostToSubscriptionId[connection.socket.servername] = {};
-		if (!queue.tickers.length) queue.tickers.push(market.tickerRequest);
+	const { host, pathToSubscriptionId } = market.com.api.websocket;
+	const tickers = [...(marketHostToRequestedTickers[host] || [])];
+	if (pathToSubscriptionId && pathToSubscriptionId.length > 0) {
+		marketToSyncSubscription[host] = { tickers, pendingTicker: null };
+		marketHostToSubscriptionId[host] = {};
 		subscribeNext(market);
-	} else subscribe(market);
+	} else
+		tickers.forEach(ticker => {
+			Object.assign(market, { tickerRequest: ticker });
+			subscribe(market);
+		});
 };
 
 connectMarket = market => {
@@ -431,34 +435,19 @@ const stopMarketConnection = host => {
 	clearReconnectTimeout(host);
 	delete marketToSyncSubscription[host];
 	delete marketHostToSubscriptionId[host];
+	delete marketHostToRequestedTickers[host];
 	if (webSocketClients[host]) {
 		webSocketClients[host].abort();
 		delete webSocketClients[host];
 	}
 };
 
-// const changeTickerSubscription = async (markets, tickers) => {
-// 	marketsToConnect.forEach(market => {
-// 		const tickerToUnsubscribe =
-// 			market.com.api.websocket.availableTickersToMarketTickers[
-// 				currentTickerSubscription.toUpperCase()
-// 			];
-// 		if (tickerToUnsubscribe) {
-// 			const unsubscribeRequest = market.com.api.websocket.unsubscribeTickerRequest
-// 				.replace(TICKER_PLACEHOLDER, tickerToUnsubscribe)
-// 				.replace('${channelId}', marketHostToSubscriptionId[market.com.api.websocket.host]);
-// 			console.log(`UNSUBSCRIBING ${market.com.api.websocket.host}: ${unsubscribeRequest}`);
-// 			const connection = webSocketConnections[market.com.api.websocket.host];
-// 			if (connection) connection.sendUTF(unsubscribeRequest);
-// 		}
-// 		market.tickerRequest = tickers[0];
-// 		subscribe(market);
-// 	});
-// };
-
-const addTickerSubscription = async tickers => {
-	marketsToConnect.forEach(market => {
+const addTickerSubscription = async (markets, tickers) => {
+	markets.forEach(market => {
 		const { host, pathToSubscriptionId } = market.com.api.websocket;
+		if (!marketHostToRequestedTickers[host]) marketHostToRequestedTickers[host] = new Set();
+		tickers.forEach(ticker => marketHostToRequestedTickers[host].add(ticker.toUpperCase()));
+		if (!webSocketConnections[host]?.connected) return;
 		if (pathToSubscriptionId && pathToSubscriptionId.length > 0) {
 			if (!marketToSyncSubscription[host]) marketToSyncSubscription[host] = { tickers: [] };
 			marketToSyncSubscription[host].tickers.push(...tickers);
@@ -470,20 +459,12 @@ const addTickerSubscription = async tickers => {
 			});
 		}
 	});
-
-	// tickers.forEach(ticker => {
-	// 	marketsToConnect.forEach(market => {
-	// 		market.tickerRequest = ticker;
-	// 		subscribe(market);
-	// 	});
-	// });
 };
 
 exports.connectAndSend = async (markets, tickers) => {
-	marketsToConnect = markets;
-	await addTickerSubscription(tickers);
+	await addTickerSubscription(markets, tickers);
 
-	marketsToConnect.forEach(market => {
+	markets.forEach(market => {
 		Object.assign(market, { connected: false, tickerRequest: tickers[0] });
 	});
 

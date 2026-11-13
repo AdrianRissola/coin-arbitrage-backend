@@ -41,6 +41,11 @@ router.get(
 	handle(arbitragesController.getAllHistoricalArbitrages)
 );
 
+router.get(
+	'/coin-arbitrage/crypto/arbitrage-candidates',
+	handle(arbitragesController.getArbitrageCandidates)
+);
+
 router.post('/coin-arbitrage/crypto/arbitrages', handle(arbitragesController.saveArbitrage));
 
 router.post(

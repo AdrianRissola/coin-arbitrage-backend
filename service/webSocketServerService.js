@@ -2,6 +2,7 @@ const marketWebSocketClient = require('../marketWebSocketClient');
 const dtoConverter = require('../dtoConverter');
 const arbitrageService = require('./arbitrageService');
 const marketsDBmanager = require('../marketsDBmanager');
+const quoteService = require('./quoteService');
 
 exports.streamAllMarketPrices = async ticker => {
 	const marketTickersStream = marketWebSocketClient.getAllMarketTickerStream();
@@ -40,30 +41,10 @@ exports.getMarketStatus = async () => {
 
 const getAllArbitrages = async filters => {
 	const allMarketTickersStream = marketWebSocketClient.getAllMarketTickerStream();
-	const marketPrices = [];
 	let arbitrages = null;
 	if (allMarketTickersStream) {
-		Object.keys(allMarketTickersStream).forEach(host => {
-			if (allMarketTickersStream[host].connected) {
-				const stored =
-					allMarketTickersStream[host].data.tickerPrices[filters.ticker.toUpperCase()];
-				const quote = stored && typeof stored === 'object' ? stored : { price: stored };
-				const ttl = allMarketTickersStream[host].data.market.com?.api?.websocket?.quoteTtlMs;
-				if (
-					stored &&
-					(quote.bid || quote.ask) &&
-					(!ttl || !quote.timestamp || Date.now() - quote.timestamp <= ttl)
-				)
-					marketPrices.push({
-						platform: allMarketTickersStream[host].data.market.name,
-						bid: quote.bid,
-						ask: quote.ask,
-						ticker: filters.ticker.toUpperCase(),
-					});
-			}
-		});
 		arbitrages = arbitrageService.calculateArbitrages(
-			marketPrices,
+			quoteService.getFreshQuotes(filters.ticker),
 			null,
 			filters.top,
 			filters.formatResponse,
