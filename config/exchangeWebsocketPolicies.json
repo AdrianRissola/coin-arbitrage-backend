@@ -236,6 +236,20 @@
         "notes": "No WebSocket subscribe rate limit is published (only order placement is limited); the conservative default pacing applies."
       },
       "websocket": {
+        "tickers": [
+          "DOT-USDT", "BTC-USD", "BTC-USDT", "ETH-USD", "ETH-USDT", "ETH-BTC",
+          "ADA-USDT", "LTC-USDT", "XRP-USDT", "SOL-USDT", "DOGE-USDT", "TRX-USDT",
+          "DOT-BTC", "ADA-BTC", "LTC-BTC", "XRP-BTC", "DOGE-BTC", "UNI-USDT",
+          "XLM-USDT", "XLM-BTC", "IOTA-USDT", "IOTA-BTC", "ZEC-USDT", "ADA-USDC",
+          "BTC-USDC", "DOGE-USDC", "DOT-USDC", "ETH-USDC", "LTC-USDC", "SOL-USDC",
+          "TRX-USDC", "UNI-USDC", "XRP-USDC", "UNI-USD", "BNB-BTC", "BNB-USDT",
+          "BNB-USDC", "AVAX-USDT", "AVAX-USDC", "SHIB-USDT", "SHIB-USDC", "LINK-USDT",
+          "LINK-USDC", "BCH-USDT", "BCH-USDC", "NEAR-USDT", "NEAR-USDC", "APT-USDT",
+          "APT-USDC", "ICP-USDT", "ICP-USDC", "LEO-USDT", "FIL-BTC", "FIL-USDT",
+          "FIL-USDC", "STX-USDT", "STX-USDC", "ATOM-BTC", "ATOM-USDT", "ATOM-USDC",
+          "PEPE-USDT", "PEPE-USDC", "PEPE-USD", "ALGO-USDT", "ALGO-USDC", "SUI-USDT",
+          "SUI-USDC", "SUI-USD", "TIA-USDT", "TIA-USDC"
+        ],
         "policy": {
           "maxMessagesPerSecond": 3,
           "subscribe": {
