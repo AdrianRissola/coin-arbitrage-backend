@@ -310,6 +310,9 @@ const scheduleReconnect = (shard, error) => {
 	});
 	shard.failures += 1;
 	shard.connectedAt = null;
+	console.log(
+		`Reconnecting ${hostState.host} (shard ${shard.index}) in ${delay} ms after ${shard.failures} consecutive short-lived connection(s)`
+	);
 	shard.reconnectTimer = setTimeout(() => {
 		shard.reconnectTimer = null;
 		queueConnect(shard);
@@ -363,6 +366,14 @@ const handleConnection = (shard, connection) => {
 	});
 	connection.on('close', () => {
 		if (shard.connection !== connection) return;
+		console.log(
+			'Connection Closed:',
+			hostState.host,
+			'. closeDescription:',
+			connection.closeDescription,
+			'. closeReasonCode:',
+			connection.closeReasonCode
+		);
 		cleanupShard(shard);
 		shard.connection = null;
 		invalidateShard(shard);
