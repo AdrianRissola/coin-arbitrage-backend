@@ -255,11 +255,17 @@
         "heartbeat": { "kind": "client", "everySecondsAtMost": 20 }
       },
       "websocket": {
+        "tickerRequest": "{\"op\":\"subscribe\",\"args\":[\"orderbook.1.${ticker}\"]}",
+        "pathToTicker": ["data", "s"],
+        "pathToPrice": [],
+        "pathToBidPrice": ["data", "b", 0, 0],
+        "pathToAskPrice": ["data", "a", 0, 0],
+        "pathToTimestamp": ["ts"],
         "policy": {
           "maxMessagesPerSecond": 3,
           "subscribe": {
             "mode": "batch",
-            "item": "\"tickers.${ticker}\"",
+            "item": "\"orderbook.1.${ticker}\"",
             "batchRequest": "{\"op\":\"subscribe\",\"args\":[${items}]}",
             "maxItemsPerRequest": 10
           },
