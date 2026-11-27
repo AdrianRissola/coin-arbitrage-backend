@@ -10,6 +10,7 @@ const { now } = require('../support/b2-fixtures.cjs');
 let clock;
 let context;
 let market;
+let log;
 const quote = last => ({ bid: null, ask: null, last, timestamp: Date.now() });
 const open = async (overrides = {}, tickers = ['BTC-USDT']) => {
 	market = exchangeMarket('Alpha', overrides);
@@ -21,7 +22,7 @@ const open = async (overrides = {}, tickers = ['BTC-USDT']) => {
 };
 beforeEach(() => {
 	jest.useFakeTimers({ now: new Date(now), doNotFake: ['performance'] });
-	jest.spyOn(console, 'log').mockImplementation(() => {});
+	log = jest.spyOn(console, 'log').mockImplementation(() => {});
 	clock = captureTimers();
 	context = loadExchange();
 });
@@ -81,14 +82,63 @@ test.each(['utf8', 'binary'])(
 		);
 	}
 );
-test.each(['utf8', 'binary'])(
-	'malformed %s JSON rejects before the production extraction catch',
-	async type => {
-		const socket = await open();
-		await expect(deliver(socket, 'not json', type)).rejects.toThrow(SyntaxError);
-		expect(context.module.getAllMarketTickerStream()).toEqual({});
-	}
-);
+test.each(['utf8', 'binary'])('malformed %s JSON is dropped and logged', async type => {
+	const socket = await open();
+	log.mockClear();
+	await expect(
+		deliver(socket, type === 'utf8' ? 'pong' : 'not json', type)
+	).resolves.toBeUndefined();
+	expect(context.module.getAllMarketTickerStream()).toEqual({});
+	expect(log).toHaveBeenCalledTimes(1);
+	expect(log).toHaveBeenCalledWith(
+		expect.stringMatching(/^Dropped 1 unparseable frame\(s\) from alpha\.invalid:/)
+	);
+});
+test('bad frames are throttled per host and counted since the last log', async () => {
+	const socket = await open();
+	log.mockClear();
+	await Promise.all(Array.from({ length: 100 }, () => deliver(socket, 'pong')));
+	expect(log).toHaveBeenCalledTimes(1);
+	expect(log).toHaveBeenCalledWith(
+		expect.stringMatching(/^Dropped 1 unparseable frame\(s\) from alpha\.invalid:/)
+	);
+	jest.setSystemTime(Date.now() + 60000);
+	await deliver(socket, 'pong');
+	expect(log).toHaveBeenCalledTimes(2);
+	expect(log).toHaveBeenLastCalledWith(
+		expect.stringMatching(/^Dropped 100 unparseable frame\(s\) from alpha\.invalid:/)
+	);
+});
+test('a valid frame after an invalid frame still stores the quote', async () => {
+	const socket = await open();
+	await deliver(socket, 'pong');
+	await deliver(socket, { symbol: 'BTC-USDT', bid: 10, ask: 11 });
+	expect(
+		context.module.getAllMarketTickerStream()['alpha.invalid'].data.tickerPrices['BTC-USDT']
+	).toMatchObject({ bid: 10, ask: 11 });
+});
+test('drop log throttling is independent per host', async () => {
+	const markets = ['Alpha', 'Beta'].map(name => exchangeMarket(name));
+	context.manager.setMarketsFromDB(markets);
+	await context.module.connectAndSend(markets, ['BTC-USDT']);
+	const alpha = connection('alpha.invalid');
+	const beta = connection('beta.invalid');
+	context.clients[0].emit('connect', alpha);
+	context.clients[1].emit('connect', beta);
+	log.mockClear();
+	await deliver(alpha, 'pong');
+	await deliver(alpha, 'pong');
+	await deliver(beta, 'pong');
+	expect(log).toHaveBeenCalledTimes(2);
+	expect(log).toHaveBeenNthCalledWith(
+		1,
+		expect.stringMatching(/^Dropped 1 unparseable frame\(s\) from alpha\.invalid:/)
+	);
+	expect(log).toHaveBeenNthCalledWith(
+		2,
+		expect.stringMatching(/^Dropped 1 unparseable frame\(s\) from beta\.invalid:/)
+	);
+});
 test.each([0, null, undefined, 'not a price'])(
 	'invalid price %p is swallowed without adding a stream record',
 	async price => {

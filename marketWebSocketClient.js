@@ -18,9 +18,29 @@ const marketHostToTickerStreams = {};
 const marketHostToSubscriptionId = {};
 const reconnectTimeouts = {};
 const marketConnectionRequested = {};
+const droppedFrames = new Map();
 let marketsToConnect = null;
 const marketToSyncSubscription = {};
 let connectMarket;
+
+const reportDroppedFrame = (host, error) => {
+	let state = droppedFrames.get(host);
+	if (!state) {
+		state = { count: 0, lastLoggedAt: null };
+		droppedFrames.set(host, state);
+	}
+	state.count += 1;
+	const now = Date.now();
+	if (state.lastLoggedAt === null || now - state.lastLoggedAt >= 60000) {
+		console.log(
+			`Dropped ${state.count} unparseable frame(s) from ${host}: ${
+				error?.message || String(error)
+			}`
+		);
+		state.count = 0;
+		state.lastLoggedAt = now;
+	}
+};
 
 const sendPing = connection => {
 	const market = marketsDBmanager.getMarketByWebsocketHost(connection.socket.servername);
@@ -301,37 +321,45 @@ const handleConnection = (connection, market) => {
 	});
 
 	connection.on('message', async message => {
-		if (!acceptsMessages()) return;
-		if (message.type === 'utf8' || message.type === 'binary') {
-			let parsedMessage = null;
+		try {
+			if (!acceptsMessages()) return;
+			if (message.type === 'utf8' || message.type === 'binary') {
+				let parsedMessage = null;
 
-			if (message.type === 'utf8') {
-				parsedMessage = JSON.parse(message.utf8Data);
+				if (message.type === 'utf8') {
+					parsedMessage = JSON.parse(message.utf8Data);
+				}
+
+				if (message.type === 'binary') {
+					const buffer = Buffer.from(message.binaryData);
+					parsedMessage = market.com.api.websocket.protobuf
+						? protobufDecoder.decodeAggreBookTicker(buffer)
+						: JSON.parse(buffer.toString());
+				}
+
+				const foundMmarket = marketsDBmanager.getMarketByWebsocketHost(
+					connection.socket.servername
+				);
+
+				logger.logDataByHost(connection.socket.servername, parsedMessage);
+
+				try {
+					if (putSubscriptionId(connection, foundMmarket, parsedMessage))
+						subscribeNext(foundMmarket);
+					if (!acceptsMessages()) return;
+
+					putMessage(connection, message, parsedMessage, market);
+
+					logHelper.logMarketTickerStream(marketHostToMessage);
+				} catch (error) {
+					// console.log(error.description);
+				}
 			}
-
-			if (message.type === 'binary') {
-				const buffer = Buffer.from(message.binaryData);
-				parsedMessage = market.com.api.websocket.protobuf
-					? protobufDecoder.decodeAggreBookTicker(buffer)
-					: JSON.parse(buffer.toString());
-			}
-
-			const foundMmarket = marketsDBmanager.getMarketByWebsocketHost(
-				connection.socket.servername
-			);
-
-			logger.logDataByHost(connection.socket.servername, parsedMessage);
-
+		} catch (error) {
 			try {
-				if (putSubscriptionId(connection, foundMmarket, parsedMessage))
-					subscribeNext(foundMmarket);
-				if (!acceptsMessages()) return;
-
-				putMessage(connection, message, parsedMessage, market);
-
-				logHelper.logMarketTickerStream(marketHostToMessage);
-			} catch (error) {
-				// console.log(error.description);
+				reportDroppedFrame(connection?.socket?.servername, error);
+			} catch (loggingError) {
+				return;
 			}
 		}
 	});
