@@ -1,3 +1,4 @@
+const perfHooks = require('perf_hooks');
 const { start } = require('../../../memoryMonitor');
 const { connection } = require('../support/ws-runtime.cjs');
 
@@ -16,6 +17,7 @@ const startMonitor = options => {
 		log: jest.fn(),
 		memoryUsage: () => memory,
 		uptime: () => 3600.9,
+		eventLoopLag: () => 12,
 		...options,
 	});
 	if (handle) handles.push(handle);
@@ -37,11 +39,91 @@ afterEach(() => {
 
 test('logs one baseline line with exact memory, uptime and counters', () => {
 	const log = jest.fn();
-	startMonitor({ log, getCounters: () => ({ clients: 2, exchanges: '3/7' }) });
+	startMonitor({
+		log,
+		getCounters: () => ({
+			clients: 2,
+			exchanges: '14/14',
+			http: 0,
+			clientQueuedKB: 0,
+			clientQueuedMaxKB: 0,
+			stdoutQueuedKB: 0,
+			stderrQueuedKB: 0,
+		}),
+	});
 	expect(log).toHaveBeenCalledTimes(1);
 	expect(log).toHaveBeenCalledWith(
-		'[memory] rss=76.0MB heapUsed=23.2MB heapTotal=30.1MB external=20.7MB arrayBuffers=17.7MB uptime=3600s clients=2 exchanges=3/7'
+		'[memory] rss=76.0MB heapUsed=23.2MB heapTotal=30.1MB external=20.7MB arrayBuffers=17.7MB uptime=3600s lagMaxMs=12 clients=2 exchanges=14/14 http=0 clientQueuedKB=0 clientQueuedMaxKB=0 stdoutQueuedKB=0 stderrQueuedKB=0'
 	);
+});
+
+test('a failing lag measurement logs NA and later measurements still run', () => {
+	const log = jest.fn();
+	const eventLoopLag = jest
+		.fn()
+		.mockImplementationOnce(() => {
+			throw new Error('lag failure');
+		})
+		.mockReturnValue(23);
+	startMonitor({ log, eventLoopLag, getCounters: () => ({ clients: 2 }) });
+	expect(log.mock.calls[0][0]).toContain(' uptime=3600s lagMaxMs=NA clients=2');
+	jest.advanceTimersByTime(60000);
+	expect(log.mock.calls[1][0]).toContain(' uptime=3600s lagMaxMs=23 clients=2');
+});
+
+test('real default event-loop lag logs an integer with fake timers', () => {
+	const log = jest.fn();
+	startMonitor({ log, eventLoopLag: undefined });
+	expect(log.mock.calls[0][0]).toMatch(/ uptime=3600s lagMaxMs=\d+$/);
+});
+
+test('disabled and injected lag avoid histogram creation; default lag enables and resets it', () => {
+	const histogram = { max: 12400000, enable: jest.fn(), reset: jest.fn() };
+	const create = jest.spyOn(perfHooks, 'monitorEventLoopDelay').mockReturnValue(histogram);
+	let isolatedStart;
+	jest.isolateModules(() => {
+		isolatedStart = jest.requireActual('../../../memoryMonitor').start;
+	});
+	expect(create).not.toHaveBeenCalled();
+	expect(isolatedStart({ env: { MEMORY_LOG_INTERVAL_MS: '0' } })).toBeNull();
+	expect(create).not.toHaveBeenCalled();
+	const injected = isolatedStart({ env: {}, log: jest.fn(), eventLoopLag: () => 10 });
+	handles.push(injected);
+	expect(create).not.toHaveBeenCalled();
+	const log = jest.fn();
+	const defaultHandle = isolatedStart({
+		env: {},
+		log,
+		memoryUsage: () => memory,
+		uptime: () => 3600,
+	});
+	handles.push(defaultHandle);
+	expect(create).toHaveBeenCalledTimes(1);
+	expect(create).toHaveBeenCalledWith({ resolution: 20 });
+	expect(histogram.enable).toHaveBeenCalledTimes(1);
+	expect(histogram.reset).toHaveBeenCalledTimes(1);
+	expect(log.mock.calls[0][0]).toContain(' uptime=3600s lagMaxMs=12');
+	jest.advanceTimersByTime(60000);
+	expect(histogram.reset).toHaveBeenCalledTimes(2);
+});
+
+test('a failed default histogram initialization does not suppress the memory line', () => {
+	const histogram = { max: 21000000, enable: jest.fn(), reset: jest.fn() };
+	jest.spyOn(perfHooks, 'monitorEventLoopDelay')
+		.mockImplementationOnce(() => {
+			throw new Error('histogram failure');
+		})
+		.mockReturnValue(histogram);
+	let isolatedStart;
+	jest.isolateModules(() => {
+		isolatedStart = jest.requireActual('../../../memoryMonitor').start;
+	});
+	const log = jest.fn();
+	const handle = isolatedStart({ env: {}, log, memoryUsage: () => memory, uptime: () => 3600 });
+	handles.push(handle);
+	expect(log.mock.calls[0][0]).toContain(' uptime=3600s lagMaxMs=NA');
+	jest.advanceTimersByTime(60000);
+	expect(log.mock.calls[1][0]).toContain(' uptime=3600s lagMaxMs=21');
 });
 
 test('logs once per configured interval after the baseline', () => {
@@ -207,5 +289,56 @@ test('client count reflects open browser connections and close events', () => {
 		jest.dontMock('../../../service/webSocketServerService');
 		jest.dontMock('../../../service/webSocketClientService');
 		jest.dontMock('../../../marketsDBmanager');
+	}
+});
+
+test('server supplies the ordered counters without starting a real server', () => {
+	const server = { listen: jest.fn() };
+	const getStatus = jest.fn(() => ({
+		alpha: { connected: true },
+		beta: { connected: false },
+		gamma: { connected: true },
+	}));
+	const getClientQueuedBytes = jest.fn(() => ({ total: 2560, max: 2048 }));
+	const monitorStart = jest.fn();
+	jest.doMock('../../../index', () => ({ server, getActiveHttpRequests: () => 4 }));
+	jest.doMock('../../../webSocketServerHandler', () => ({
+		getClientCount: () => 2,
+		getClientQueuedBytes,
+	}));
+	jest.doMock('../../../service/webSocketClientService', () => ({ getStatus }));
+	jest.doMock('../../../memoryMonitor', () => ({ start: monitorStart }));
+	jest.doMock('websocket', () => ({ server: jest.fn(() => ({ on: jest.fn() })) }));
+	try {
+		jest.isolateModules(() => {
+			jest.requireActual('../../../server');
+		});
+		expect(server.listen).toHaveBeenCalledTimes(1);
+		expect(monitorStart).toHaveBeenCalledTimes(1);
+		const counters = monitorStart.mock.calls[0][0].getCounters();
+		expect(counters).toEqual({
+			clients: 2,
+			exchanges: '2/3',
+			http: 4,
+			clientQueuedKB: 3,
+			clientQueuedMaxKB: 2,
+			stdoutQueuedKB: Math.round((process.stdout.writableLength || 0) / 1024),
+			stderrQueuedKB: Math.round((process.stderr.writableLength || 0) / 1024),
+		});
+		expect(Object.keys(counters)).toEqual([
+			'clients',
+			'exchanges',
+			'http',
+			'clientQueuedKB',
+			'clientQueuedMaxKB',
+			'stdoutQueuedKB',
+			'stderrQueuedKB',
+		]);
+	} finally {
+		jest.dontMock('../../../index');
+		jest.dontMock('../../../webSocketServerHandler');
+		jest.dontMock('../../../service/webSocketClientService');
+		jest.dontMock('../../../memoryMonitor');
+		jest.dontMock('websocket');
 	}
 });
