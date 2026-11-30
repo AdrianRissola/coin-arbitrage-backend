@@ -58,6 +58,7 @@ const clearIntervals = connection => {
 
 let id = 0;
 const connectionIdToSubscription = {};
+exports.getClientCount = () => Object.keys(connectionIdToSubscription).length;
 exports.onRequest = (wsServer, request) => {
 	if (!originIsAllowed(request.origin)) {
 		request.reject();
@@ -119,11 +120,14 @@ exports.onRequest = (wsServer, request) => {
 				if (['arbitrage', 'bestArbitrage', 'Markets'].includes(channel)) {
 					const intervalField =
 						channel === 'Markets' ? 'marketsIntervalId' : 'arbitrageIntervalId';
+					let busy = false;
 					connection[intervalField] = setInterval(async () => {
 						if (!isCurrent()) {
 							if (version === subscriptionVersion) clearIntervals(connection);
 							return;
 						}
+						if (busy) return;
+						busy = true;
 						try {
 							const response =
 								channel === 'Markets'
@@ -137,6 +141,8 @@ exports.onRequest = (wsServer, request) => {
 						} catch (error) {
 							console.log(`error in setInterval ${channel}: ${error}`);
 							if (version === subscriptionVersion) clearIntervals(connection);
+						} finally {
+							busy = false;
 						}
 					}, 1000);
 				}
