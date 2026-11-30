@@ -58,6 +58,7 @@ const clearIntervals = connection => {
 
 let id = 0;
 const connectionIdToSubscription = {};
+exports.getClientCount = () => Object.keys(connectionIdToSubscription).length;
 exports.onRequest = (wsServer, request) => {
 	if (!originIsAllowed(request.origin)) {
 		request.reject();
