@@ -2,7 +2,7 @@ const {
 	captureTimers,
 	connection,
 	deliver,
-	exchangeMarket,
+	exchangeMarket: makeMarket,
 	loadExchange,
 } = require('../support/ws-runtime.cjs');
 const { now } = require('../support/b2-fixtures.cjs');
@@ -11,6 +11,16 @@ let clock;
 let context;
 let market;
 let log;
+const exchangeMarket = (name, overrides = {}) =>
+	makeMarket(name, {
+		policy: {
+			maxMessagesPerSecond: 100,
+			minConnectIntervalMs: 0,
+			coalesceMs: 0,
+			reconnect: { jitterRatio: 0 },
+		},
+		...overrides,
+	});
 const quote = last => ({ bid: null, ask: null, last, timestamp: Date.now() });
 const open = async (overrides = {}, tickers = ['BTC-USDT']) => {
 	market = exchangeMarket('Alpha', overrides);
@@ -35,6 +45,109 @@ afterEach(async () => {
 		clock?.close();
 		jest.useRealTimers();
 	}
+});
+
+const multiTickers = ['BTC-USDT', 'ETH-USD', 'LTC-USDT', 'XRP-USDT'];
+const multiPayloads = tickers => tickers.map(ticker => `{"symbol":"${ticker}"}`);
+const multiMarkets = [
+	['plain', { tickers: multiTickers }],
+	['queue', { tickers: multiTickers, pathToTicker: [], pathToSubscriptionId: ['id'] }],
+];
+const acknowledge = (socket, overrides, count, start = 1) => {
+	if (overrides.pathToSubscriptionId)
+		return Array.from({ length: count }, (_, index) => index + start).reduce(
+			(previous, id) => previous.then(() => deliver(socket, { id })),
+			Promise.resolve()
+		);
+	return Promise.resolve();
+};
+const reconnect = async socket => {
+	socket.close();
+	const [timer] = clock.timeouts.keys();
+	expect(timer.delay).toBe(30000);
+	await clock.run(timer);
+	const next = connection('alpha.invalid');
+	context.clients[1].emit('connect', next);
+	return next;
+};
+
+test.each(multiMarkets)(
+	'%s fresh connection subscribes all requested tickers',
+	async (kind, config) => {
+		const socket = await open(config, multiTickers.slice(0, 3));
+		await acknowledge(socket, config, 3);
+		expect(socket.sent).toEqual(multiPayloads(multiTickers.slice(0, 3)));
+	}
+);
+
+test.each(multiMarkets)('%s reconnect restores all requested tickers', async (kind, config) => {
+	const socket = await open(config, multiTickers.slice(0, 3));
+	await acknowledge(socket, config, 3);
+	const next = await reconnect(socket);
+	await acknowledge(next, config, 3);
+	expect(next.sent).toEqual(multiPayloads(multiTickers.slice(0, 3)));
+});
+
+test.each(multiMarkets)(
+	'%s later ticker request is additive through reconnect',
+	async (kind, config) => {
+		const socket = await open(config, multiTickers.slice(0, 3));
+		await acknowledge(socket, config, 3);
+		await context.module.connectAndSend([market], [multiTickers[3]]);
+		await acknowledge(socket, config, 1, 4);
+		expect(socket.sent).toContain(multiPayloads([multiTickers[3]])[0]);
+		const next = await reconnect(socket);
+		await acknowledge(next, config, 4);
+		expect(next.sent).toEqual(multiPayloads(multiTickers));
+	}
+);
+
+test.each(multiMarkets)(
+	'%s requests during a pending connection are retained',
+	async (kind, config) => {
+		market = exchangeMarket('Alpha', config);
+		context.manager.setMarketsFromDB([market]);
+		await context.module.connectAndSend([market], multiTickers.slice(0, 3));
+		await context.module.connectAndSend([market], [multiTickers[3]]);
+		const socket = connection('alpha.invalid');
+		context.clients[0].emit('connect', socket);
+		await acknowledge(socket, config, 4);
+		expect(socket.sent).toEqual(multiPayloads(multiTickers));
+	}
+);
+
+test.each(multiMarkets)('%s explicit stop forgets requested tickers', async (kind, config) => {
+	await open(config, multiTickers.slice(0, 3));
+	await context.module.close({ allMarkets: true });
+	await context.module.connectAndSend([market], [multiTickers[3]]);
+	const socket = connection('alpha.invalid');
+	context.clients[1].emit('connect', socket);
+	await acknowledge(socket, config, 1);
+	expect(socket.sent).toEqual(multiPayloads([multiTickers[3]]));
+});
+
+test('overlapping requests retain each host selection and ticker', async () => {
+	const alpha = exchangeMarket('Alpha');
+	const beta = exchangeMarket('Beta');
+	context.manager.setMarketsFromDB([alpha, beta]);
+	await Promise.all([
+		context.module.connectAndSend([alpha], ['BTC-USDT']),
+		context.module.connectAndSend([beta], ['ETH-USD']),
+	]);
+	const alphaSocket = connection('alpha.invalid');
+	const betaSocket = connection('beta.invalid');
+	context.clients[0].emit('connect', alphaSocket);
+	context.clients[1].emit('connect', betaSocket);
+	expect(alphaSocket.sent).toEqual(['{"symbol":"BTC-USDT"}']);
+	expect(betaSocket.sent).toEqual(['{"symbol":"ETH-USD"}']);
+});
+
+test.each(multiMarkets)('%s reconnect deduplicates ticker case variants', async (kind, config) => {
+	const socket = await open(config, ['btc-usdt', 'BTC-USDT']);
+	await acknowledge(socket, config, 1);
+	const next = await reconnect(socket);
+	await acknowledge(next, config, 1);
+	expect(next.sent).toEqual(['{"symbol":"BTC-USDT"}']);
 });
 
 test('real exchange module replaces host/ticker templates and uses UTF8 by default', async () => {
@@ -117,6 +230,36 @@ test('a valid frame after an invalid frame still stores the quote', async () => 
 		context.module.getAllMarketTickerStream()['alpha.invalid'].data.tickerPrices['BTC-USDT']
 	).toMatchObject({ bid: 10, ask: 11 });
 });
+test('a drop logger failure is swallowed and later valid frames still work', async () => {
+	const socket = await open();
+	log.mockImplementationOnce(() => {
+		throw new Error('logger failed');
+	});
+	await expect(deliver(socket, 'pong')).resolves.toBeUndefined();
+	await deliver(socket, { symbol: 'BTC-USDT', bid: 10, ask: 11 });
+	expect(
+		context.module.getAllMarketTickerStream()['alpha.invalid'].data.tickerPrices['BTC-USDT']
+	).toMatchObject({ bid: 10, ask: 11 });
+});
+test('a failure while checking the current socket is swallowed', async () => {
+	const socket = await open();
+	Object.defineProperty(socket, 'connected', {
+		configurable: true,
+		get: () => {
+			throw new Error('connection state unavailable');
+		},
+	});
+	try {
+		await expect(deliver(socket, 'pong')).resolves.toBeUndefined();
+		expect(context.module.getAllMarketTickerStream()).toEqual({});
+	} finally {
+		Object.defineProperty(socket, 'connected', {
+			configurable: true,
+			writable: true,
+			value: true,
+		});
+	}
+});
 test('drop log throttling is independent per host', async () => {
 	const markets = ['Alpha', 'Beta'].map(name => exchangeMarket(name));
 	context.manager.setMarketsFromDB(markets);
@@ -154,8 +297,11 @@ test('unsupported message types do not parse their invalid payload', async () =>
 });
 test('availability predicate failure is swallowed by the existing message catch', async () => {
 	const socket = await open({ isAvailablePairCurrencyFn: { code: '() => false' } });
+	log.mockClear();
 	await deliver(socket, { symbol: 'BTC-USDT', price: 80 });
 	expect(context.module.getAllMarketTickerStream()).toEqual({});
+	expect(log).toHaveBeenCalledWith(expect.stringContaining('is not available'));
+	expect(log.mock.calls.filter(([line]) => String(line).startsWith('Dropped '))).toEqual([]);
 });
 test('missing symbol is swallowed rather than inventing a ticker', async () => {
 	const socket = await open();
@@ -178,7 +324,7 @@ test('subscription-ID acknowledgements retain independent ticker-price associati
 	expect(context.clients).toHaveLength(1);
 });
 test.each(['utf8', 'binary'])(
-	'ID queue drains in request order through %s confirmations without advancing on old prices',
+	'ID queue drains unique requests through %s confirmations without advancing on old prices',
 	async type => {
 		const socket = await open({ pathToTicker: [], pathToSubscriptionId: ['id'] }, [
 			'BTC-USDT',
@@ -191,14 +337,10 @@ test.each(['utf8', 'binary'])(
 		await deliver(socket, { id: 7, price: 81 }, type);
 		expect(socket.sent).toHaveLength(2);
 		await deliver(socket, { id: 9, price: 100 }, type);
-		expect(socket.sent).toEqual([
-			'{"symbol":"BTC-USDT"}',
-			'{"symbol":"ETH-USD"}',
-			'{"symbol":"BTC-USDT"}',
-		]);
+		expect(socket.sent).toHaveLength(2);
 		await deliver(socket, { id: 7, price: 82 }, type);
 		await deliver(socket, { id: 9, price: 101 }, type);
-		expect(socket.sent).toHaveLength(3);
+		expect(socket.sent).toHaveLength(2);
 		expect(
 			context.module.getAllMarketTickerStream()['alpha.invalid'].data.tickerPrices
 		).toEqual({
@@ -246,7 +388,7 @@ test('ID queues and reused numeric IDs are independent across exchange hosts', a
 	await deliver(beta, { id: 7 });
 	expect(beta.sent).toEqual(['{"symbol":"BTC-USDT"}', '{"symbol":"ETH-USD"}']);
 });
-test('reconnect retries the unconfirmed ID request and resets old connection ID mappings', async () => {
+test('reconnect restores confirmed and unconfirmed ID requests and resets old ID mappings', async () => {
 	const first = await open({ pathToTicker: [], pathToSubscriptionId: ['id'] }, [
 		'BTC-USDT',
 		'ETH-USD',
@@ -257,11 +399,11 @@ test('reconnect retries the unconfirmed ID request and resets old connection ID 
 	await clock.run([...clock.timeouts.keys()][0]);
 	const second = connection('alpha.invalid');
 	context.clients[1].emit('connect', second);
-	expect(second.sent).toEqual(['{"symbol":"ETH-USD"}']);
+	expect(second.sent).toEqual(['{"symbol":"BTC-USDT"}']);
 	await deliver(second, { id: 7, price: 100 });
-	expect(second.sent).toEqual(['{"symbol":"ETH-USD"}', '{"symbol":"BTC-USDT"}']);
+	expect(second.sent).toEqual(['{"symbol":"BTC-USDT"}', '{"symbol":"ETH-USD"}']);
 	expect(context.module.getAllMarketTickerStream()['alpha.invalid'].data.tickerPrices).toEqual({
-		'ETH-USD': quote(100),
+		'BTC-USDT': quote(100),
 	});
 });
 test('explicit close-all discards abandoned ID requests before a fresh connection', async () => {
@@ -287,7 +429,7 @@ test('repeated host connects do not construct a second client while connecting o
 	context.clients[0].emit('connect', socket);
 	await context.module.connectAndSend([market], ['BTC-USDT']);
 	expect(context.clients).toHaveLength(1);
-	expect(socket.sent).toEqual(['{"symbol":"BTC-USDT"}', '{"symbol":"BTC-USDT"}']);
+	expect(socket.sent).toEqual(['{"symbol":"BTC-USDT"}']);
 });
 test('unsupported ticker sends no subscription but still opens its configured host', async () => {
 	const socket = await open({}, ['LTC-USDT']);

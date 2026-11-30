@@ -77,6 +77,7 @@ test('Currency import waits for its controlled query then seeds actual manager a
 	];
 	pending.resolve(records);
 	await expect(ready).resolves.toMatchObject({ key: 'currencies' });
+	await expect(repository.ready).resolves.toBe(records);
 	expect(mockCurrency.find).toHaveBeenCalledWith({});
 	expect(mockManager.getAvailableCurrencies()).toBe(records);
 	expect(repository.getAll()).toEqual(records.map(value => value.toObject()));
@@ -123,6 +124,61 @@ test('Market import queries twice, seeds actual manager and caches plain cloned 
 	expect(cache.get('markets')).toEqual(records.map(value => value.toObject()));
 	await expect(repository.getAll()).resolves.toBe(records);
 	expect(mockMarket.find).toHaveBeenCalledTimes(3);
+});
+
+test('Market ready waits for manager seeding and cache refresh', async () => {
+	const initial = deferred();
+	const refresh = deferred();
+	const records = [new Market({ name: 'Alpha' })];
+	mockMarket.find.mockReturnValueOnce(initial.promise).mockReturnValueOnce(refresh.promise);
+	const { repository, cache } = load('marketRepository');
+	let settled = false;
+	const ready = repository.ready.then(value => {
+		settled = true;
+		return value;
+	});
+	initial.resolve(records);
+	await new Promise(resolve => {
+		setImmediate(resolve);
+	});
+	expect(mockManager.getAllMarkets()).toEqual(records);
+	expect(cache.get('markets')).toBeUndefined();
+	expect(settled).toBe(false);
+	refresh.resolve(records);
+	await expect(ready).resolves.toBe(records);
+	expect(cache.get('markets')).toEqual(records.map(value => value.toObject()));
+});
+
+test('Market initialization exposes hydrated websocket policy through the manager', async () => {
+	const items = '$'.concat('{items}');
+	const ticker = '$'.concat('{ticker}');
+	const document = Market.hydrate({
+		name: 'Alpha',
+		com: {
+			api: {
+				websocket: {
+					host: 'alpha.invalid',
+					policy: {
+						maxMessagesPerSecond: 2,
+						subscribe: {
+							mode: 'batch',
+							batchRequest: items,
+							item: ticker,
+						},
+					},
+				},
+			},
+		},
+	});
+	mockMarket.find.mockResolvedValue([document]);
+	const { repository } = load('marketRepository');
+	await repository.ready;
+	expect(
+		mockManager.getMarketByWebsocketHost('alpha.invalid').com.api.websocket.policy.toObject()
+	).toMatchObject({
+		maxMessagesPerSecond: 2,
+		subscribe: { mode: 'batch', batchRequest: items, item: ticker },
+	});
 });
 
 test('saveAll awaits every write and refresh, preserves input order and retains existing markets', async () => {

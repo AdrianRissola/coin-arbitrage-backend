@@ -16,7 +16,7 @@ This is a personal project. It reports price differences only: it does not place
 
 ### Arbitrage model
 
-For a ticker, the latest price of each connected exchange is collected. Each pair of exchanges is compared: the lower price is the buy side and the higher price is the sell side, and the reported profit is the price difference per unit and as a percentage of the sell price. The calculation (`service/arbitrageService.js`) does not include trading or withdrawal fees, slippage, order-book depth or liquidity, transfer times or exchange limits. Treat results as an indication of price differences, not as achievable profit.
+For a ticker, each pair of exchanges is compared by buying at the Ask and selling at the Bid. A spread requires `sell Bid > buy Ask`; there is no fallback to Last. The gross profit percentage is `(sellBid - buyAsk) / buyAsk * 100`. The calculation (`service/arbitrageService.js`) does not include trading or withdrawal fees, slippage, order-book depth or liquidity, transfer times or exchange limits. Treat results as an indication of price differences, not as achievable profit.
 
 ## REST API
 
@@ -33,6 +33,7 @@ Defined in `routes/arbitragesRouter.js` (the root path `/` returns an HTML summa
 | POST | `/coin-arbitrage/crypto/currency` |
 | GET | `/coin-arbitrage/crypto/current-arbitrages` (query: `ticker`, optional `markets`, `minProfitPercentage`, `top`) |
 | GET | `/coin-arbitrage/crypto/historical-arbitrages` (query: `tickers` array, for example `?tickers[]=BTC-USDT&tickers[]=ETH-USDT`) |
+| GET | `/coin-arbitrage/crypto/arbitrage-candidates` (query: optional `window`, `minPct`, `minSamples`, `groupBy`, `limit`, `ticker`) |
 | POST | `/coin-arbitrage/crypto/arbitrages` |
 | POST, GET | `/coin-arbitrage/crypto/markets/tickers/websockets` |
 
@@ -77,7 +78,7 @@ cp .env.example .env
 
 An empty database is not enough to get prices. The service builds its list of exchanges and pairs from the `Market` and `Currency` collections, so documents following `model/Market.js` and `model/Currency.js` must exist (they can be created with `POST /coin-arbitrage/crypto/markets` and `POST /coin-arbitrage/crypto/currency`, or inserted directly). This repository does not provide a supported seed command. `test/testHelper.js` contains legacy fixtures and `mongo.js` contains a `restoreDB` helper that calls `deleteMany`; do not copy or run that code against a database you care about.
 
-Creating database documents does not by itself open exchange connections. Outbound WebSocket connections to the public price feeds of the configured exchanges are triggered by client subscriptions or by `POST /coin-arbitrage/crypto/markets/tickers/websockets`.
+Creating database documents does not by itself open exchange connections. Outbound WebSocket connections to the public price feeds of the configured exchanges are triggered by client subscriptions, `POST /coin-arbitrage/crypto/markets/tickers/websockets` or the sampler.
 
 ### Run
 
@@ -87,6 +88,38 @@ npm start       # NODE_ENV=production; requires PROD_ALLOWED_ORIGINS
 ```
 
 `npm start` is what the `Procfile` runs.
+
+## Exchange WebSocket compliance policies
+
+Exchange limits and source links are recorded in `config/exchangeWebsocketPolicies.json`, with a `verifiedOn` date. Policies live in each market document at `com.api.websocket.policy`. Defaults are `maxMessagesPerSecond: 3`, `maxMessagesPerMinute: null`, `maxRequestsPerHour: null`, `postConnectDelayMs: 0`, `minConnectIntervalMs: 3000`, `coalesceMs: 250` and `maxSubscriptionsPerConnection: null`. `subscribe.mode` defaults to `perTicker`; `batch` and `replaceAll` require `batchRequest` and `item` templates. `subscribe.separator` defaults to `,`, while `maxItemsPerRequest` and `maxBytesPerRequest` default to `null`. The byte limit also applies to `perTicker` payloads. Subscription-ID acknowledgement feeds require `perTicker`. Templates can use per-connection `${id}`, `${nonce}`, `${time}` and `${uuid}` values in addition to `${ticker}` or `${items}`.
+
+The optional `heartbeat` sets a `message` and `intervalSeconds`, or a reply rule (`matchPath`, `matchValue`, `template`, `echoPath`) without a periodic message. `onlyWhenIdle` defaults to `false` and `sendFunction` defaults to the subscription send function. Legacy `pingFrequencyInSeconds` still works. Control messages bypass pacing after the post-connect delay but count against the token bucket and per-second and per-minute windows; the hourly budget counts subscriptions only. `reconnect` defaults are `baseDelayMs: 30000`, `factor: 2`, `maxDelayMs: 900000`, `jitterRatio: 0.2`, `stableAfterMs: 60000` and `rateLimitCooldownMs: 600000`.
+
+Run `npm run policies:apply` for a read-only dry run. Use `npm run policies:apply -- --apply` to write, optionally adding `--market <name>` or `--config <path>`. An apply backs up affected documents under `backups/` before updating only configured WebSocket fields. Restart the service or refresh its market cache after applying. Bitstamp and Gate.io publish no numeric subscribe rate limit; Crypto.com's session subscription cap is unpublished. The Upbit policy chooses the Singapore region; change host and supported tickers together when selecting another region.
+
+## Arbitrage candidate analytics
+
+The sampler observes gross Ask-to-Bid spreads over time to identify routes worth further investigation. It keeps sparse per-route, per-bucket statistics in `arbitragestats`, including a seven-bin gross-percentage histogram (`[0.05,0.1)`, `[0.1,0.2)`, `[0.2,0.3)`, `[0.3,0.5)`, `[0.5,1)`, `[1,2)`, `[2,inf)`) and per-bin sums. `arbitragecoverages` stores per-ticker, per-bucket denominators with per-market fresh Ask and Bid counters. Both collections have a TTL index on `bucket`, driven by `STATS_RETENTION_DAYS`; changing retention later requires `collMod` or recreating the TTL index.
+
+Run **exactly one sampler per database**: two samplers double-count. Use `npm run sampler` for the standalone process, or set `ARBITRAGE_SAMPLER_ENABLED=true` to run it inside the server. Start in shadow mode (`SAMPLER_PERSIST=false`) and use the `estDocsPerHour` log lines to estimate storage before setting `SAMPLER_PERSIST=true`.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ARBITRAGE_SAMPLER_ENABLED` | `false` | enable the in-process sampler; the standalone command ignores this flag |
+| `SAMPLER_PERSIST` | `false` | write bucket statistics and coverage instead of shadow logging |
+| `SAMPLER_TICKERS` | empty | comma-separated watchlist; empty uses the built-in 27-ticker default |
+| `SAMPLER_INTERVAL_MS` | `5000` | sampling interval in milliseconds |
+| `SAMPLER_BUCKET_MINUTES` | `15` | bucket duration in minutes |
+| `SAMPLER_MIN_RECORD_PCT` | `0.05` | minimum gross percentage to record |
+| `SAMPLER_MAX_SKEW_MS` | `2000` | maximum timestamp skew between a route's quotes |
+| `SAMPLER_MAX_QUOTE_AGE_MS` | `60000` | maximum quote age in milliseconds; `0` disables the age limit |
+| `STATS_RETENTION_DAYS` | `14` | TTL retention in days |
+
+`GET /coin-arbitrage/crypto/arbitrage-candidates` accepts `window` in hours (integer 1–336, default 168), `minPct` (greater than 0 and at most 2, default 0.1), `minSamples` (positive integer, default 500), `groupBy` (`route`, `ticker` or `market`, default `route`), `limit` (integer 1–500, default 50) and optional `ticker`. The response contains `meta` (`windowHours`, `groupBy`, `effectivePct`, `minSamples`, `tickMs`, `from`, `to`, `routes`) and `candidates`. Route rows contain `ticker`, `buyMarket`, `sellMarket`, `evaluable`, `hits`, `hitRate`, `avgPct`, `maxPct`, `episodes`, `maxRunSamples`, `maxRunSeconds` when the tick interval is known, `activeDays`, `lastSeen` and `score`. Ticker and market grouping return summaries instead of route rows.
+
+`hitRate = hits / evaluable`, where `evaluable` is the sum across buckets of `min(fresh Ask ticks of the buy market, fresh Bid ticks of the sell market)`. `avgPct` is the mean gross percentage of hit ticks at or above the threshold; `score = hitRate * avgPct`. `minPct` snaps up to a histogram edge, returned as `meta.effectivePct`. `episodes` and `maxRun*` are measured at `SAMPLER_MIN_RECORD_PCT` regardless of `minPct`; runs crossing bucket boundaries are counted once and are approximate.
+
+Flushes are at-most-once: a failed flush drops the bucket. Coverage is written before statistics, so a partial failure can only understate hit rates. The figures exclude fees, slippage, depth, transfer time, withdrawal status and pre-funded balances. Persistent spreads can reflect illiquidity, suspended withdrawals or stablecoin depegs. Mixed timestamp sources make skew filtering approximate; quotes older than `SAMPLER_MAX_QUOTE_AGE_MS` are ignored when timestamps are available. Exchange subscription limits and geo-blocks (such as HTTP 451) appear as missing coverage; sleeping hosts create gaps that coverage makes harmless. The exchange WebSocket client replays the entire requested ticker set after every reconnect.
 
 ## Tests
 

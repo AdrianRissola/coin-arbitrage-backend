@@ -3,6 +3,8 @@ const mongoose = require('mongoose');
 const Market = require('../../../model/Market');
 const Currency = require('../../../model/Currency');
 const Arbitrage = require('../../../model/Arbitrage');
+const ArbitrageStat = require('../../../model/ArbitrageStat');
+const ArbitrageCoverage = require('../../../model/ArbitrageCoverage');
 const manager = require('../../../marketsDBmanager');
 const guard = require('./offline-guard.cjs');
 const { clone, market, controlAxios } = require('./b2-fixtures.cjs');
@@ -39,6 +41,8 @@ const loadHttpApp = async (options = {}) => {
 	jest.doMock('../../../model/Market', () => Market);
 	jest.doMock('../../../model/Currency', () => Currency);
 	jest.doMock('../../../model/Arbitrage', () => Arbitrage);
+	jest.doMock('../../../model/ArbitrageStat', () => ArbitrageStat);
+	jest.doMock('../../../model/ArbitrageCoverage', () => ArbitrageCoverage);
 	jest.doMock('../../../marketsDBmanager', () => manager);
 	manager.setMarketsFromDB([]);
 	manager.setAvailableCurrencies([]);

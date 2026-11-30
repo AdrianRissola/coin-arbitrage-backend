@@ -26,7 +26,6 @@ test('a hydrated protobuf flag selects the binary decoder in the real client', a
 		jest.dontMock('../../../protobufDecoder');
 	}
 });
-
 test('a protobuf decode failure is dropped without rejecting', async () => {
 	jest.useFakeTimers({ now: 1700000000000, doNotFake: ['performance', 'nextTick'] });
 	const log = jest.spyOn(console, 'log').mockImplementation(() => {});

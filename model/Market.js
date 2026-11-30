@@ -59,6 +59,62 @@ const pairCurrencySchema = new mongoose.Schema({
 	quote: String,
 });
 
+const wsReplySchema = new mongoose.Schema(
+	{ matchPath: [], matchValue: String, template: String, echoPath: [] },
+	{ _id: false }
+);
+
+const wsHeartbeatSchema = new mongoose.Schema(
+	{
+		message: String,
+		intervalSeconds: Number,
+		onlyWhenIdle: Boolean,
+		sendFunction: String,
+		reply: wsReplySchema,
+	},
+	{ _id: false }
+);
+
+const wsSubscribeSchema = new mongoose.Schema(
+	{
+		mode: String,
+		batchRequest: String,
+		item: String,
+		separator: String,
+		maxItemsPerRequest: Number,
+		maxBytesPerRequest: Number,
+	},
+	{ _id: false }
+);
+
+const wsReconnectSchema = new mongoose.Schema(
+	{
+		baseDelayMs: Number,
+		factor: Number,
+		maxDelayMs: Number,
+		jitterRatio: Number,
+		stableAfterMs: Number,
+		rateLimitCooldownMs: Number,
+	},
+	{ _id: false }
+);
+
+const wsPolicySchema = new mongoose.Schema(
+	{
+		maxMessagesPerSecond: Number,
+		maxMessagesPerMinute: Number,
+		maxRequestsPerHour: Number,
+		postConnectDelayMs: Number,
+		minConnectIntervalMs: Number,
+		coalesceMs: Number,
+		maxSubscriptionsPerConnection: Number,
+		subscribe: wsSubscribeSchema,
+		heartbeat: wsHeartbeatSchema,
+		reconnect: wsReconnectSchema,
+	},
+	{ _id: false }
+);
+
 const websocketSchema = new mongoose.Schema({
 	host: String,
 	url: String,
@@ -80,6 +136,7 @@ const websocketSchema = new mongoose.Schema({
 	protobuf: Boolean,
 	isAvailablePairCurrencyFn: mongoose.Schema.Types.Mixed,
 	sendFunction: String,
+	policy: wsPolicySchema,
 });
 
 const restSchema = new mongoose.Schema({

@@ -1,6 +1,7 @@
 const WebSocketServer = require('websocket').server;
 const { server, getActiveHttpRequests } = require('./index');
 const webSocketServerHandler = require('./webSocketServerHandler');
+const sampler = require('./service/arbitrageSamplerService');
 const webSocketClientService = require('./service/webSocketClientService');
 
 const PORT = process.env.PORT || 3001;
@@ -40,3 +41,23 @@ const wsServer = new WebSocketServer({
 wsServer.on('request', request => {
 	webSocketServerHandler.onRequest(wsServer, request);
 });
+
+if (sampler.isEnabled()) {
+	sampler
+		.start({
+			whenReady: () =>
+				Promise.all([
+					require('./repository/marketRepository').ready,
+					require('./repository/currencyRepository').ready,
+				]),
+		})
+		.then(() => {
+			const stop = async () => {
+				await sampler.stop();
+				process.exit(0);
+			};
+			process.once('SIGINT', stop);
+			process.once('SIGTERM', stop);
+		})
+		.catch(error => console.error(error));
+}

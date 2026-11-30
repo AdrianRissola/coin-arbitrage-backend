@@ -30,7 +30,8 @@ const init = (async () => {
 	console.log(`Retrieving markets...`);
 	const markets = await getAll();
 	marketsDBmanager.setMarketsFromDB(markets);
-	updateCache();
+	await updateCache();
+	return markets;
 })();
 
 const save = market =>
@@ -55,4 +56,5 @@ const saveAll = async markets => {
 module.exports = {
 	getAll,
 	saveAll,
+	ready: init,
 };
