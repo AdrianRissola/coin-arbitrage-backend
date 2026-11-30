@@ -100,7 +100,8 @@ test('defaults describe the documented sampler', () => {
 
 test('only the literal string true enables the sampler or persistence', () => {
 	expect(samplerService.isEnabled({ ARBITRAGE_SAMPLER_ENABLED: 'true' })).toBe(true);
-	['1', 'TRUE', 'yes', '', undefined].forEach(value => {
+	expect(samplerService.isEnabled({})).toBe(false);
+	['false', '1', 'TRUE', 'yes', '', undefined].forEach(value => {
 		expect(samplerService.isEnabled({ ARBITRAGE_SAMPLER_ENABLED: value })).toBe(false);
 		expect(parseConfig({ SAMPLER_PERSIST: value }).persist).toBe(false);
 	});

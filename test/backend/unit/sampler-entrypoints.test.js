@@ -15,12 +15,17 @@ const settle = () =>
 
 const load = (
 	entry,
-	{ enabled = false, start = Promise.resolve(), stop = Promise.resolve() } = {}
+	{
+		enabled = false,
+		isEnabled = () => enabled,
+		start = Promise.resolve(),
+		stop = Promise.resolve(),
+	} = {}
 ) => {
 	jest.resetModules();
 	const signals = {};
 	const sampler = {
-		isEnabled: jest.fn(() => enabled),
+		isEnabled: jest.fn(isEnabled),
 		start: jest.fn(() => start),
 		stop: jest.fn(() => stop),
 	};
@@ -38,6 +43,8 @@ const load = (
 	jest.doMock('../../../repository/marketRepository', () => ({ ready: markets.promise }));
 	jest.doMock('../../../repository/currencyRepository', () => ({ ready: currencies.promise }));
 	jest.doMock('../../../service/arbitrageSamplerService', () => sampler);
+	jest.doMock('../../../service/webSocketClientService', () => ({ getStatus: jest.fn() }));
+	jest.doMock('../../../memoryMonitor', () => ({ start: jest.fn() }));
 	jest.doMock('../../../index', () => ({ server }));
 	jest.doMock('websocket', () => ({ server: jest.fn(() => wsServer) }));
 	jest.doMock('../../../webSocketServerHandler', () => ({ onRequest: jest.fn() }));
@@ -112,4 +119,19 @@ test('disabled in-process sampler leaves server startup unchanged', async () => 
 	expect(context.once).not.toHaveBeenCalled();
 	expect(context.server.listen).toHaveBeenCalledTimes(1);
 	expect(context.wsServer.on).toHaveBeenCalledWith('request', expect.any(Function));
+});
+
+test('server does not start the sampler when its enable flag is unset', async () => {
+	const { isEnabled } = jest.requireActual('../../../service/arbitrageSamplerService');
+	const original = process.env.ARBITRAGE_SAMPLER_ENABLED;
+	delete process.env.ARBITRAGE_SAMPLER_ENABLED;
+	try {
+		const context = load('server', { isEnabled });
+		await settle();
+		expect(context.sampler.isEnabled).toHaveBeenCalledWith();
+		expect(context.sampler.start).not.toHaveBeenCalled();
+	} finally {
+		if (original === undefined) delete process.env.ARBITRAGE_SAMPLER_ENABLED;
+		else process.env.ARBITRAGE_SAMPLER_ENABLED = original;
+	}
 });

@@ -18,6 +18,26 @@ const marketHostToMessage = {};
 const marketHostToTickerStreams = {};
 const marketHosts = {};
 const marketHostToLastAttempt = {};
+const droppedFrames = new Map();
+
+const reportDroppedFrame = (host, error) => {
+	let state = droppedFrames.get(host);
+	if (!state) {
+		state = { count: 0, lastLoggedAt: null };
+		droppedFrames.set(host, state);
+	}
+	state.count += 1;
+	const now = Date.now();
+	if (state.lastLoggedAt === null || now - state.lastLoggedAt >= 60000) {
+		console.log(
+			`Dropped ${state.count} unparseable frame(s) from ${host}: ${
+				error?.message || String(error)
+			}`
+		);
+		state.count = 0;
+		state.lastLoggedAt = now;
+	}
+};
 
 const getSubscriptionId = (market, messageResponse) => {
 	let subscriptionId = null;
@@ -217,7 +237,8 @@ const enqueueSubscriptions = (shard, tickers) => {
 	const included = tickers.filter((ticker, index) => !skipped.has(marketTickers[index]));
 	included.forEach(ticker => shard.sent.add(ticker));
 	payloads.forEach((payload, index) => {
-		const ticker = policy.subscribe.mode === 'perTicker' ? included[index] : included.at(-1);
+		const ticker =
+			policy.subscribe.mode === 'perTicker' ? included[index] : included[included.length - 1];
 		shard.outbound.enqueue(payload, { kind: 'subscribe', ticker, render: factories[index] });
 	});
 	return payloads.length;
@@ -382,18 +403,27 @@ const handleConnection = (shard, connection) => {
 		scheduleReconnect(shard);
 	});
 	connection.on('message', async message => {
-		if (!acceptsMessages()) return;
-		shard.inboundCount += 1;
-		shard.lastInboundAt = Date.now();
 		try {
+			if (!acceptsMessages()) return;
+			shard.inboundCount += 1;
+			shard.lastInboundAt = Date.now();
 			let parsedMessage;
-			if (message.type === 'utf8') parsedMessage = JSON.parse(message.utf8Data);
-			else if (message.type === 'binary') {
-				const buffer = Buffer.from(message.binaryData);
-				parsedMessage = market.com.api.websocket.protobuf
-					? protobufDecoder.decodeAggreBookTicker(buffer)
-					: JSON.parse(buffer.toString());
-			} else return;
+			try {
+				if (message.type === 'utf8') parsedMessage = JSON.parse(message.utf8Data);
+				else if (message.type === 'binary') {
+					const buffer = Buffer.from(message.binaryData);
+					parsedMessage = market.com.api.websocket.protobuf
+						? protobufDecoder.decodeAggreBookTicker(buffer)
+						: JSON.parse(buffer.toString());
+				} else return;
+			} catch (error) {
+				try {
+					reportDroppedFrame(hostState.host, error);
+				} catch (loggingError) {
+					return;
+				}
+				return;
+			}
 			logger.logDataByHost(hostState.host, parsedMessage);
 			const reply = policy.heartbeat?.reply;
 			if (reply && String(valueAt(parsedMessage, reply.matchPath)) === reply.matchValue) {

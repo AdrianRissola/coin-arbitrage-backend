@@ -71,6 +71,42 @@ test('batch subscriptions are chunked and replayed on reconnect', async () => {
 	expect(second.sent).toEqual(first.sent);
 });
 
+test.each(['batch', 'replaceAll'])(
+	'%s subscriptions work without Array.prototype.at',
+	async mode => {
+		await setup(
+			{
+				maxMessagesPerSecond: 10,
+				coalesceMs: 0,
+				subscribe: {
+					mode,
+					batchRequest: `["${variable('items')}"]`,
+					item: variable('ticker'),
+					separator: '","',
+					maxItemsPerRequest: 8,
+				},
+			},
+			{},
+			tickers.slice(0, 2)
+		);
+		const arrayPrototype = Object.getPrototypeOf([]);
+		const original = Object.getOwnPropertyDescriptor(arrayPrototype, 'at');
+		let socket;
+		try {
+			Object.defineProperty(arrayPrototype, 'at', {
+				configurable: true,
+				writable: true,
+				value: undefined,
+			});
+			socket = connect(0);
+		} finally {
+			if (original) Object.defineProperty(arrayPrototype, 'at', original);
+			else Reflect.deleteProperty(arrayPrototype, 'at');
+		}
+		expect(socket.sent.map(JSON.parse)).toEqual([tickers.slice(0, 2)]);
+	}
+);
+
 test('replaceAll coalesces additions and sends the complete set', async () => {
 	await setup(
 		{
@@ -255,6 +291,8 @@ test('shards are spaced, replayed and invalidate only their own ticker quotes', 
 	jest.advanceTimersByTime(1000);
 	const third = connect(2);
 	expect([first.sent.length, second.sent.length, third.sent.length]).toEqual([3, 3, 1]);
+	expect(Object.keys(context.module.getWebSocketConnections())).toEqual(['alpha.invalid']);
+	expect(context.module.getWebSocketConnections()['alpha.invalid'].connected).toBe(true);
 	await Promise.all([
 		deliver(first, { symbol: tickers[0], price: 10 }),
 		deliver(second, { symbol: tickers[3], price: 20 }),

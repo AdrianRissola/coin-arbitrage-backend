@@ -58,6 +58,18 @@ const clearIntervals = connection => {
 
 let id = 0;
 const connectionIdToSubscription = {};
+const openConnections = new Set();
+exports.getClientCount = () => openConnections.size;
+exports.getClientQueuedBytes = () => {
+	let total = 0;
+	let max = 0;
+	openConnections.forEach(connection => {
+		const bytes = connection.socket?.writableLength || 0;
+		total += bytes;
+		max = Math.max(max, bytes);
+	});
+	return { total, max };
+};
 exports.onRequest = (wsServer, request) => {
 	if (!originIsAllowed(request.origin)) {
 		request.reject();
@@ -66,6 +78,7 @@ exports.onRequest = (wsServer, request) => {
 	}
 
 	const connection = request.accept(null, request.origin);
+	openConnections.add(connection);
 	let subscriptionVersion = 0;
 	connection.id = id;
 	connectionIdToSubscription[connection.id] = null;
@@ -119,11 +132,14 @@ exports.onRequest = (wsServer, request) => {
 				if (['arbitrage', 'bestArbitrage', 'Markets'].includes(channel)) {
 					const intervalField =
 						channel === 'Markets' ? 'marketsIntervalId' : 'arbitrageIntervalId';
+					let busy = false;
 					connection[intervalField] = setInterval(async () => {
 						if (!isCurrent()) {
 							if (version === subscriptionVersion) clearIntervals(connection);
 							return;
 						}
+						if (busy) return;
+						busy = true;
 						try {
 							const response =
 								channel === 'Markets'
@@ -137,6 +153,8 @@ exports.onRequest = (wsServer, request) => {
 						} catch (error) {
 							console.log(`error in setInterval ${channel}: ${error}`);
 							if (version === subscriptionVersion) clearIntervals(connection);
+						} finally {
+							busy = false;
 						}
 					}, 1000);
 				}
@@ -147,6 +165,7 @@ exports.onRequest = (wsServer, request) => {
 	});
 
 	connection.on('close', (reasonCode, description) => {
+		openConnections.delete(connection);
 		console.log(`connectionIdToSubscription: ${JSON.stringify(connectionIdToSubscription)}`);
 		console.log(
 			`Peer ${connection.remoteAddress} connection.id: ${connection.id} disconnected. reasonCode: ${reasonCode} ${description}`

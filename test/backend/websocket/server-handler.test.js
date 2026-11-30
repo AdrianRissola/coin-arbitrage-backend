@@ -89,6 +89,35 @@ test('invalid origin configuration throws before accepting a connection', () => 
 test('accepted clients receive independent monotonically increasing connection IDs', () => {
 	expect([accept().socket.id, accept().socket.id]).toEqual([0, 1]);
 });
+test('queued client bytes count only open connections and tolerate a null socket', () => {
+	const first = accept().socket;
+	const second = accept().socket;
+	const third = accept().socket;
+	first.socket.writableLength = 2048;
+	second.socket.writableLength = 512;
+	third.socket = null;
+	expect(handler.getClientCount()).toBe(3);
+	expect(handler.getClientQueuedBytes()).toEqual({ total: 2560, max: 2048 });
+	first.close();
+	expect(handler.getClientCount()).toBe(2);
+	expect(handler.getClientQueuedBytes()).toEqual({ total: 512, max: 512 });
+	second.close();
+	expect(handler.getClientQueuedBytes()).toEqual({ total: 0, max: 0 });
+	third.close();
+	expect(handler.getClientCount()).toBe(0);
+	expect(handler.getClientQueuedBytes()).toEqual({ total: 0, max: 0 });
+});
+test('an accept failure does not add a client connection', () => {
+	const request = {
+		origin: 'http://local.invalid',
+		accept: jest.fn(() => {
+			throw new Error('accept failed');
+		}),
+	};
+	expect(() => handler.onRequest({}, request)).toThrow('accept failed');
+	expect(handler.getClientCount()).toBe(0);
+	expect(handler.getClientQueuedBytes()).toEqual({ total: 0, max: 0 });
+});
 test('invalid JSON returns both error strings without opening exchange feeds', async () => {
 	const { socket } = accept();
 	await deliver(socket, 'not json');
