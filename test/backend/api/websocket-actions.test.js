@@ -20,7 +20,10 @@ test('POST open uses actual service/manager selection and relays the controlled 
 		.send({ action: 'open', markets: ['alpha'], tickers: ['BTC-USDT'] })
 		.expect(200);
 	expect(response.body).toEqual(status);
-	expect(context.client.connectAndSend).toHaveBeenCalledWith([context.markets[0]], ['BTC-USDT']);
+	expect(context.client.connectAndSend).toHaveBeenCalledWith(
+		[context.markets[0].toObject()],
+		['BTC-USDT']
+	);
 	expect(context.client.close).not.toHaveBeenCalled();
 });
 

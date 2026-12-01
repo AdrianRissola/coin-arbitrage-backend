@@ -148,7 +148,8 @@ test('POST currency augments the actual request while real repository and market
 	expect(context.transport.calls).toEqual([
 		{ method: 'get', url: 'https://api.coingecko.com/api/v3/search?query=NEW' },
 	]);
-	expect(context.markets[0].com.api.websocket.tickers).toEqual([
+	const savedMarkets = context.saved.filter(record => record.model === 'Market');
+	expect(savedMarkets[0].document.com.api.websocket.tickers).toEqual([
 		'BTC-USDT',
 		'NEW-USDT',
 		'NEW-USD',

@@ -6,7 +6,11 @@ let availableTickers = null;
 let availableCurrencies = null;
 
 exports.setMarketsFromDB = markets => {
-	marketsFromDB = markets && markets.filter(market => !market || market.enabled !== false);
+	marketsFromDB =
+		markets &&
+		markets
+			.filter(market => !market || market.enabled !== false)
+			.map(market => (market && market.toObject ? market.toObject() : market));
 };
 
 const getMarketByName = name => {

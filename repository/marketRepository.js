@@ -35,7 +35,7 @@ const init = (async () => {
 })();
 
 const save = market =>
-	market
+	(market && typeof market.save === 'function' ? market : Market.hydrate(market).set(market))
 		.save()
 		.then(marketSaved => {
 			console.log('Saved market:', marketSaved.name);

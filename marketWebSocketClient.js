@@ -76,15 +76,11 @@ const putSubscriptionId = (shard, market, messageResponse) => {
 	return false;
 };
 
-const extractSide = (path, market, messageResponse, appTicker) => {
+const extractSide = (path, messageResponse, marketTickerName) => {
 	if (!path || path.length === 0) return null;
 	try {
 		const value = marketApiResponseHandler.extractNumberFromTarget(path, messageResponse, {
-			marketTickerName: marketHelper.getMarketPairCurrency(
-				market,
-				'websocket',
-				appTicker || market.tickerRequest.toUpperCase()
-			),
+			marketTickerName,
 			valueType: 'number',
 		});
 		return typeof value === 'number' && !Number.isNaN(value) && value > 0 ? value : null;
@@ -95,11 +91,16 @@ const extractSide = (path, market, messageResponse, appTicker) => {
 
 const getQuote = (market, messageResponse, appTicker) => {
 	const { websocket } = market.com.api;
-	const eventTime = extractSide(websocket.pathToTimestamp, market, messageResponse, appTicker);
+	const marketTickerName = marketHelper.getMarketPairCurrency(
+		market,
+		'websocket',
+		appTicker || market.tickerRequest.toUpperCase()
+	);
+	const eventTime = extractSide(websocket.pathToTimestamp, messageResponse, marketTickerName);
 	return {
-		bid: extractSide(websocket.pathToBidPrice, market, messageResponse, appTicker),
-		ask: extractSide(websocket.pathToAskPrice, market, messageResponse, appTicker),
-		last: extractSide(websocket.pathToPrice, market, messageResponse, appTicker),
+		bid: extractSide(websocket.pathToBidPrice, messageResponse, marketTickerName),
+		ask: extractSide(websocket.pathToAskPrice, messageResponse, marketTickerName),
+		last: extractSide(websocket.pathToPrice, messageResponse, marketTickerName),
 		timestamp: eventTime || Date.now(),
 	};
 };

@@ -120,7 +120,7 @@ test('Market import queries twice, seeds actual manager and caches plain cloned 
 	expect(mockMarket.find).toHaveBeenCalledTimes(2);
 	expect(mockMarket.find).toHaveBeenNthCalledWith(1, {});
 	expect(mockMarket.find).toHaveBeenNthCalledWith(2, {});
-	expect(mockManager.getAllMarkets()).toEqual(records);
+	expect(mockManager.getAllMarkets()).toEqual(records.map(value => value.toObject()));
 	expect(cache.get('markets')).toEqual(records.map(value => value.toObject()));
 	await expect(repository.getAll()).resolves.toBe(records);
 	expect(mockMarket.find).toHaveBeenCalledTimes(3);
@@ -141,7 +141,7 @@ test('Market ready waits for manager seeding and cache refresh', async () => {
 	await new Promise(resolve => {
 		setImmediate(resolve);
 	});
-	expect(mockManager.getAllMarkets()).toEqual(records);
+	expect(mockManager.getAllMarkets()).toEqual(records.map(value => value.toObject()));
 	expect(cache.get('markets')).toBeUndefined();
 	expect(settled).toBe(false);
 	refresh.resolve(records);
@@ -174,7 +174,7 @@ test('Market initialization exposes hydrated websocket policy through the manage
 	const { repository } = load('marketRepository');
 	await repository.ready;
 	expect(
-		mockManager.getMarketByWebsocketHost('alpha.invalid').com.api.websocket.policy.toObject()
+		mockManager.getMarketByWebsocketHost('alpha.invalid').com.api.websocket.policy
 	).toMatchObject({
 		maxMessagesPerSecond: 2,
 		subscribe: { mode: 'batch', batchRequest: items, item: ticker },
@@ -205,7 +205,7 @@ test('saveAll awaits every write and refresh, preserves input order and retains 
 	});
 	expect(settled).toBe(false);
 	expect(mockMarket.find).toHaveBeenCalledTimes(2);
-	expect(mockManager.getAllMarkets()).toEqual([old]);
+	expect(mockManager.getAllMarkets()).toEqual([old.toObject()]);
 	savedFirst.resolve(first);
 	await new Promise(resolve => {
 		setImmediate(resolve);
@@ -214,7 +214,9 @@ test('saveAll awaits every write and refresh, preserves input order and retains 
 	refreshed.resolve([old, first, second]);
 	await expect(result).resolves.toEqual([first, second]);
 	expect(cache.get('markets').map(value => value.name)).toEqual(['Old', 'First', 'Second']);
-	expect(mockManager.getAllMarkets()).toEqual([old, first, second]);
+	expect(mockManager.getAllMarkets()).toEqual(
+		[old, first, second].map(value => value.toObject())
+	);
 });
 
 test('saveAll propagates write errors without publishing a partial manager or cache', async () => {
@@ -227,7 +229,7 @@ test('saveAll propagates write errors without publishing a partial manager or ca
 	jest.spyOn(failed, 'save').mockRejectedValue(error);
 	await expect(Promise.resolve(repository.saveAll([failed]))).rejects.toBe(error);
 	expect(mockMarket.find).toHaveBeenCalledTimes(2);
-	expect(mockManager.getAllMarkets()).toEqual([old]);
+	expect(mockManager.getAllMarkets()).toEqual([old.toObject()]);
 	expect(cache.get('markets').map(value => value.name)).toEqual(['Old']);
 	expect(log).toHaveBeenCalledWith('Error when saving market:', 'Failed', error);
 });
@@ -240,6 +242,6 @@ test('saveAll propagates refresh failure without replacing manager state', async
 	const error = new Error('controlled refresh failure');
 	mockMarket.find.mockRejectedValue(error);
 	await expect(Promise.resolve(repository.saveAll([]))).rejects.toBe(error);
-	expect(mockManager.getAllMarkets()).toEqual([old]);
+	expect(mockManager.getAllMarkets()).toEqual([old.toObject()]);
 	expect(cache.get('markets').map(value => value.name)).toEqual(['Old']);
 });
