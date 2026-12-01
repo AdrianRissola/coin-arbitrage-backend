@@ -42,12 +42,17 @@ const reportDroppedFrame = (host, error) => {
 const getSubscriptionId = (market, messageResponse) => {
 	let subscriptionId = null;
 	const { pathToSubscriptionId } = market.com.api.websocket;
-	if (pathToSubscriptionId && pathToSubscriptionId.length > 0)
-		subscriptionId = marketApiResponseHandler.extractNumberFromTarget(
-			market.com.api.websocket.pathToSubscriptionId,
-			messageResponse,
-			{ valueType: 'number' }
-		);
+	if (pathToSubscriptionId && pathToSubscriptionId.length > 0) {
+		try {
+			subscriptionId = marketApiResponseHandler.extractNumberFromTarget(
+				market.com.api.websocket.pathToSubscriptionId,
+				messageResponse,
+				{ valueType: 'number' }
+			);
+		} catch (error) {
+			subscriptionId = null;
+		}
+	}
 	return subscriptionId;
 };
 
@@ -56,11 +61,25 @@ const putSubscriptionId = (shard, market, messageResponse) => {
 		market.com.api.websocket.pathToSubscriptionId &&
 		market.com.api.websocket.pathToSubscriptionId.length > 0
 	) {
+		const queue = shard.queue;
+		if (
+			queue &&
+			queue.pendingTicker &&
+			messageResponse &&
+			messageResponse.event === 'error'
+		) {
+			console.log(
+				`Subscription rejected by ${market.name} for ${queue.pendingTicker}: ${messageResponse.msg}`
+			);
+			queue.tickers.shift();
+			queue.pendingTicker = null;
+			queue.pendingSent = false;
+			return true;
+		}
 		const subscriptionId = getSubscriptionId(market, messageResponse);
 		if (subscriptionId) {
 			if (!shard.subscriptionIds[subscriptionId] && shard.queue.pendingSent)
 				shard.subscriptionIds[subscriptionId] = shard.connection.currentTickerSubscription;
-			const queue = shard.queue;
 			if (
 				queue &&
 				queue.pendingTicker &&
@@ -135,6 +154,7 @@ const invalidateTickerQuote = (host, appTicker) => {
 };
 
 const putMessage = (connection, rawMessage, parsedMessage, market, shard) => {
+	if (Array.isArray(parsedMessage) && parsedMessage[1] === 'hb') return;
 	const appTicker = getAppTicker(market, parsedMessage, shard);
 	if (!appTicker || !shard.assigned.has(appTicker)) return;
 	const host = connection.socket.servername;

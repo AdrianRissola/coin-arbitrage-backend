@@ -194,7 +194,7 @@
         "policy": {
           "maxMessagesPerSecond": 3,
           "maxSubscriptionsPerConnection": 25,
-          "minConnectIntervalMs": 4000
+          "minConnectIntervalMs": 8000
         }
       }
     },

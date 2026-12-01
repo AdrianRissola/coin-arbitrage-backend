@@ -107,6 +107,22 @@ const getAvailabilityFn = market => {
 	return cache.availabilityFn;
 };
 
+const reportUnavailablePair = market => {
+	const cache = getLookupCache(market);
+	if (!cache.availabilityRejects) cache.availabilityRejects = { count: 0, lastLoggedAt: 0 };
+	const rejects = cache.availabilityRejects;
+	rejects.count += 1;
+	const now = Date.now();
+	if (now - rejects.lastLoggedAt >= 60000) {
+		console.log(
+			`Pair currency from ${market.name} is not available ` +
+				`(${rejects.count} frame(s) rejected in the last minute)`
+		);
+		rejects.count = 0;
+		rejects.lastLoggedAt = now;
+	}
+};
+
 exports.isAvailablePairCurrencyByMarket = (parsedMessage, market) => {
 	let isAvailablePairCurrencyByMarket = true;
 
@@ -114,16 +130,8 @@ exports.isAvailablePairCurrencyByMarket = (parsedMessage, market) => {
 	if (isAvailablePairCurrencyFn) {
 		isAvailablePairCurrencyByMarket = isAvailablePairCurrencyFn(parsedMessage);
 		if (!isAvailablePairCurrencyByMarket) {
-			console.log(
-				`Pair currency from ${market.name} in ${JSON.stringify(
-					parsedMessage
-				)} is not available`
-			);
-			throw new Error(
-				`Error: Pair currency from ${market.name} in ${JSON.stringify(
-					parsedMessage
-				)} is not available`
-			);
+			reportUnavailablePair(market);
+			throw new Error(`Error: Pair currency from ${market.name} is not available`);
 		}
 	}
 
