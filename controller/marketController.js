@@ -11,7 +11,7 @@ exports.getAllMarkets = (request, response, next) =>
 	marketService
 		.getAllMarkets()
 		.then(markets => {
-			console.log('markets: ', markets);
+			console.log('markets:', markets.length);
 			response.json(markets);
 		})
 		.catch(err => {
@@ -23,7 +23,7 @@ exports.getAllMarketTickers = (request, response, next) =>
 	marketService
 		.getAllMarketTickers(request.params.ticker)
 		.then(marketTickers => {
-			console.log('marketTickers: ', marketTickers);
+			console.log('marketTickers:', Object.keys(marketTickers).length);
 			response.json(marketTickers);
 		})
 		.catch(err => {
@@ -32,9 +32,8 @@ exports.getAllMarketTickers = (request, response, next) =>
 		});
 
 exports.getAllPricesByTicker = (request, response) => {
-	console.log('request.params.ticker: ', request.params.ticker);
+	console.log('getAllPricesByTicker', request.params.ticker);
 	return marketService.getAllPricesByTicker(request.params.ticker).then(result => {
-		console.log('getAllPricesByTicker: ', result);
 		response.json(result);
 	});
 };
@@ -57,14 +56,12 @@ const isValidMarketAndTicker = (market, ticker, next) => {
 };
 
 exports.getTickerByMarket = (request, response, next) => {
-	console.log('request.params.market: ', request.params.market);
-	console.log('request.params.ticker: ', request.params.ticker);
+	console.log(`getTickerByMarket ${request.params.market} ${request.params.ticker}`);
 
 	if (isValidMarketAndTicker(request.params.market, request.params.ticker, next)) {
 		marketService
 			.getTickerByMarket(request.params.market, request.params.ticker.toUpperCase())
 			.then(result => {
-				console.log('ticker: ', result);
 				response.json(result);
 			})
 			.catch(error => {

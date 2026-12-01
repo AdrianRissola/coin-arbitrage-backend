@@ -120,7 +120,11 @@ exports.onRequest = (wsServer, request) => {
 									.getAllAvailableTickers()
 									.map(pairCurrecy => pairCurrecy.name)
 							: [validatedRequest.jsonData.ticker];
-					console.log('openAndSend', validatedRequest.jsonData.ticker, tickers);
+					console.log(
+						'openAndSend',
+						validatedRequest.jsonData.ticker,
+						`(${tickers.length} tickers)`
+					);
 					await webSocketClientService.openAndSend({
 						tickers,
 					});
@@ -166,13 +170,11 @@ exports.onRequest = (wsServer, request) => {
 
 	connection.on('close', (reasonCode, description) => {
 		openConnections.delete(connection);
-		console.log(`connectionIdToSubscription: ${JSON.stringify(connectionIdToSubscription)}`);
 		console.log(
-			`Peer ${connection.remoteAddress} connection.id: ${connection.id} disconnected. reasonCode: ${reasonCode} ${description}`
+			`Peer ${connection.remoteAddress} connection.id: ${connection.id} disconnected. reasonCode: ${reasonCode} ${description} clients=${openConnections.size}`
 		);
 		subscriptionVersion += 1;
 		delete connectionIdToSubscription[connection.id];
-		console.log(`connectionIdToSubscription: ${JSON.stringify(connectionIdToSubscription)}`);
 		clearIntervals(connection);
 	});
 };

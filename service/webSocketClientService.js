@@ -6,12 +6,13 @@ exports.openAndSend = async websocketsActions => {
 		websocketsActions.tickers,
 		websocketsActions.markets
 	);
+	const tickers = websocketsActions.tickers;
+	const tickersLabel =
+		Array.isArray(tickers) && tickers.length > 5 ? `${tickers.length} tickers` : `${tickers}`;
 	console.log(
-		marketsWithWebsockets.markets
-			? `Available markets with WebSockets for ${
-					websocketsActions.tickers
-			  }: ${marketsWithWebsockets?.map(m => m.name)}`
-			: `There are no available markets with WebSockets for: ${websocketsActions.tickers}`
+		marketsWithWebsockets.length > 0
+			? `Available markets with WebSockets for ${tickersLabel}: ${marketsWithWebsockets.map(m => m.name)}`
+			: `There are no available markets with WebSockets for: ${tickersLabel}`
 	);
 
 	let webSocketConnections = null;

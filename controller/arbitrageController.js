@@ -97,7 +97,7 @@ exports.saveArbitrage = (request, response, next) => {
 	return arbitrage
 		.save()
 		.then(result => {
-			console.log('saved: ', result);
+			console.log('arbitrage saved:', result._id);
 			// loadMarketsFromDB()
 			response.json(result);
 		})

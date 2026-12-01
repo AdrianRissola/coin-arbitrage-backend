@@ -113,7 +113,11 @@ const saveMaxProfitArbitrageByTicker = async arbitrage => {
 	let newArbitrageSaved = null;
 	if (!maxProfitArbitrage || maxProfitArbitrage.profitPercentage < arbitrage.profitPercentage) {
 		newArbitrageSaved = await save(arbitrage);
-		console.log('new arbitrage saved:', newArbitrageSaved);
+		const tx = newArbitrageSaved.transactions;
+		const pct = Number(newArbitrageSaved.profitPercentage);
+		console.log(
+			`new arbitrage saved: ${tx[0].pair} ${tx[0].market}->${tx[1].market} ${Number.isFinite(pct) ? `${pct.toFixed(4)}%` : 'NA'}`
+		);
 	}
 	return newArbitrageSaved;
 };

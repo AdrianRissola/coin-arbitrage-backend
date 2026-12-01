@@ -1,5 +1,5 @@
 // TODO: move to MongoDB
-const isEnabled = () => ({
+const enabled = {
 	'stream.binance.com': false,
 	'ws-feed.exchange.coinbase.com': false,
 	'ws.poloniex.com': false,
@@ -11,9 +11,9 @@ const isEnabled = () => ({
 	'api-pub.bitfinex.com': false,
 	'ws.okx.com': false,
 	'api.upbit.com': false,
-});
+};
 
 exports.logDataByHost = (host, data) => {
-	if (isEnabled()[host])
+	if (enabled[host])
 		console.log(`Received message from ${host}:`, JSON.stringify(data, null, 4));
 };
