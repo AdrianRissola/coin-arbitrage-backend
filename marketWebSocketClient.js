@@ -670,10 +670,11 @@ exports.connectAndSend = async (markets, tickers) => {
 				? hostState.policy.subscribe.maxItemsPerRequest || Infinity
 				: Infinity
 		);
+		const unsupported = [];
 		tickers.forEach(value => {
 			const ticker = value.toUpperCase();
 			if (!websocket.tickers.includes(ticker)) {
-				console.log(`${host} is not supporting ${ticker}`);
+				unsupported.push(ticker);
 				return;
 			}
 			if (hostState.requested.has(ticker)) return;
@@ -684,6 +685,10 @@ exports.connectAndSend = async (markets, tickers) => {
 			shard.assigned.add(ticker);
 			planSubscriptions(shard);
 		});
+		if (unsupported.length)
+			console.log(
+				`${host} does not support ${unsupported.length} ticker(s): ${unsupported.slice(0, 10).join(',')}${unsupported.length > 10 ? ', …' : ''}`
+			);
 		hostState.shards.forEach(shard => {
 			if (!shard.connection && !shard.client && !shard.reconnectTimer) queueConnect(shard);
 		});
