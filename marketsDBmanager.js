@@ -86,7 +86,7 @@ exports.getMarketByName = name => {
 	let markets = null;
 	if (!marketsFromDB) {
 		Market.find({}).then(result => {
-			console.log('no markets from db, reloaded: ', result);
+			console.log('no markets from db, reloaded:', result.length);
 			// mongoose.connection.close
 			markets = getMarketByName(name);
 		});
@@ -99,7 +99,7 @@ exports.getMarketByName = name => {
 exports.loadMarketsFromDB = async () => {
 	await Market.find({}).then(result => {
 		this.setMarketsFromDB(result);
-		console.log('reloading markets from db: ', result);
+		console.log('markets reloaded from db:', result.length);
 		// mongoose.connection.close
 		return result;
 	});
@@ -120,7 +120,7 @@ exports.getAllMarketsByTicker = ticker => {
 			market.com.api.rest.tickers &&
 			market.com.api.rest.tickers.includes(ticker.toUpperCase())
 	);
-	console.log('getAllMarketsByTicker ', ticker, markets);
+	console.log('getAllMarketsByTicker', ticker, markets.map(market => market.name));
 	return markets;
 };
 

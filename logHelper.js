@@ -1,4 +1,7 @@
+const verbose = process.env.LOG_VERBOSE_WS === 'true';
+
 exports.logMarketTickerStream = marketTickerStream => {
+	if (!verbose) return;
 	const markets = [];
 	Object.keys(marketTickerStream).forEach(host => {
 		markets.push({
@@ -14,6 +17,7 @@ exports.logMarketTickerStream = marketTickerStream => {
 };
 
 exports.logArbitrage = arbitrage => {
+	if (!verbose) return;
 	const txs = [];
 	arbitrage.transactions.forEach(tx => {
 		txs.push({

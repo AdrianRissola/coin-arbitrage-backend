@@ -10,7 +10,6 @@ const getTickerByMarket = async (marketName, ticker) => {
 	const market = marketsDBmanager.getMarketByName(marketName);
 	const marketTickerName = marketsDBmanager.getMarketTickerName(marketName, ticker);
 	const result = await marketRestClient.getTickerByMarket(market, marketTickerName);
-	console.log('getTickerByMarket: ', result.data);
 	return result.data;
 };
 
@@ -23,7 +22,7 @@ const getAllMarketTickers = async ticker => {
 		responses.push(marketTickerResponse);
 	});
 	responses = await Promise.all(responses);
-	console.log('getAllMarketTickers: ', responses);
+	console.log(`getAllMarketTickers ${ticker}: ${responses.length} responses`);
 
 	const marketToTicker = {};
 	responses.forEach(response => {
@@ -46,7 +45,7 @@ const getAllPricesByTicker = async ticker => {
 
 	marketPrices = await Promise.all(marketPrices);
 
-	console.log('getAllPricesByTicker: ', marketPrices);
+	console.log(`getAllPricesByTicker ${ticker}: ${marketPrices.length} prices`);
 	return marketPrices.sort((e1, e2) => e1.price - e2.price);
 };
 
@@ -69,7 +68,7 @@ const saveNewMarket = async newMarket => {
 		.save()
 		.then(async result => {
 			await marketsDBmanager.loadMarketsFromDB();
-			console.log('saved: ', result);
+			console.log('saved market:', result.name);
 			return result;
 		})
 		.catch(err => {
