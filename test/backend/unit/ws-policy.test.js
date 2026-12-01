@@ -146,5 +146,5 @@ test('hydrated market policy survives the manager loading path', () => {
 		subscribe: { mode: 'batch' },
 		heartbeat: { reply: { matchPath: ['type'], echoPath: ['id'] } },
 	});
-	expect(loaded.com.api.websocket.policy.toObject()).not.toHaveProperty('_id');
+	expect(loaded.com.api.websocket.policy).not.toHaveProperty('_id');
 });

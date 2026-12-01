@@ -1,7 +1,27 @@
+const MAX_CACHED_LOOKUPS = 4096;
+const lookupCaches = new WeakMap();
+
+const getLookupCache = market => {
+	let cache = lookupCaches.get(market);
+	if (!cache) {
+		cache = { appTicker: new Map(), marketPairCurrency: new Map(), availabilityFn: undefined };
+		lookupCaches.set(market, cache);
+	}
+	return cache;
+};
+
+const cachedLookup = (map, key, compute) => {
+	if (map.has(key)) return map.get(key);
+	if (map.size >= MAX_CACHED_LOOKUPS) map.clear();
+	const value = compute();
+	map.set(key, value);
+	return value;
+};
+
 const reversePairCurrency = (pairCurrency, isQuoteCurrencyFirst) =>
 	isQuoteCurrencyFirst ? pairCurrency.split('-').reverse().join('-') : pairCurrency;
 
-exports.getAppTicker = (market, api, marketTickerInfo) => {
+const getAppTicker = (market, api, marketTickerInfo) => {
 	const { tickerTextPattern } = market.com.api[api];
 	let marketTicker = tickerTextPattern
 		? marketTickerInfo.replace(tickerTextPattern.replace('${ticker}', ''), '')
@@ -44,7 +64,12 @@ exports.getAppTicker = (market, api, marketTickerInfo) => {
 	return pair;
 };
 
-exports.getMarketPairCurrency = (market, api, pairCurrency) => {
+exports.getAppTicker = (market, api, marketTickerInfo) =>
+	cachedLookup(getLookupCache(market).appTicker, `${api}|${marketTickerInfo}`, () =>
+		getAppTicker(market, api, marketTickerInfo)
+	);
+
+const getMarketPairCurrency = (market, api, pairCurrency) => {
 	const isQuoteCurrencyFirst = market.com.api[api].tickerPattern.quoteCurrencyFirst;
 	const fixedPairCurrency = reversePairCurrency(pairCurrency, isQuoteCurrencyFirst);
 	let [base, quote] = fixedPairCurrency.split('-');
@@ -65,16 +90,28 @@ exports.getMarketPairCurrency = (market, api, pairCurrency) => {
 	return base.concat(market.com.api[api].tickerPattern.separator).concat(quote);
 };
 
+exports.getMarketPairCurrency = (market, api, pairCurrency) =>
+	cachedLookup(getLookupCache(market).marketPairCurrency, `${api}|${pairCurrency}`, () =>
+		getMarketPairCurrency(market, api, pairCurrency)
+	);
+
+const getAvailabilityFn = market => {
+	const cache = getLookupCache(market);
+	if (cache.availabilityFn === undefined) {
+		const code =
+			market.com.api.websocket.isAvailablePairCurrencyFn &&
+			market.com.api.websocket.isAvailablePairCurrencyFn.code;
+		// eslint-disable-next-line no-eval
+		cache.availabilityFn = code ? eval(`(${code})`) : null;
+	}
+	return cache.availabilityFn;
+};
+
 exports.isAvailablePairCurrencyByMarket = (parsedMessage, market) => {
 	let isAvailablePairCurrencyByMarket = true;
 
-	if (
-		market.com.api.websocket.isAvailablePairCurrencyFn &&
-		market.com.api.websocket.isAvailablePairCurrencyFn.code
-	) {
-		const isAvailablePairCurrencyFn = eval(
-			`(${market.com.api.websocket.isAvailablePairCurrencyFn.code})`
-		);
+	const isAvailablePairCurrencyFn = getAvailabilityFn(market);
+	if (isAvailablePairCurrencyFn) {
 		isAvailablePairCurrencyByMarket = isAvailablePairCurrencyFn(parsedMessage);
 		if (!isAvailablePairCurrencyByMarket) {
 			console.log(
