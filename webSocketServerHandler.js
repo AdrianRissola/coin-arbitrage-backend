@@ -100,7 +100,8 @@ exports.onRequest = (wsServer, request) => {
 
 			const validatedRequest = validateRequest(message.utf8Data);
 			if (validatedRequest.isValid) {
-				const subscription = `${validatedRequest.jsonData.channel}:${validatedRequest.jsonData.ticker}`;
+				const { channel, ticker } = validatedRequest.jsonData;
+				const subscription = ticker ? `${channel}:${ticker}` : channel;
 				subscriptionVersion += 1;
 				const version = subscriptionVersion;
 				if (connectionIdToSubscription[connection.id]) {
@@ -132,7 +133,6 @@ exports.onRequest = (wsServer, request) => {
 				const isCurrent = () =>
 					version === subscriptionVersion && openAndConnected(connection);
 				if (!isCurrent()) return;
-				const { channel, ticker } = validatedRequest.jsonData;
 				if (['arbitrage', 'bestArbitrage', 'Markets'].includes(channel)) {
 					const intervalField =
 						channel === 'Markets' ? 'marketsIntervalId' : 'arbitrageIntervalId';

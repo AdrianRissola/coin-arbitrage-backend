@@ -20,13 +20,14 @@ const logger = (request, response, next) => {
 	// to the API (e.g. in case you use sessions)
 	response.setHeader('Access-Control-Allow-Credentials', true);
 
-	console.log('request.method: ', request.method);
-	console.log('request.path: ', request.path);
-	console.log('request.originalUrl: ', request.originalUrl);
-	console.log('request.body: ', request.body);
-	console.log('request.params: ', request.params);
-	console.log('request.query: ', request.query);
-	console.log('------');
+	const details = [];
+	if (request.body && Object.keys(request.body).length)
+		details.push(`body=${JSON.stringify(request.body)}`);
+	if (request.params && Object.keys(request.params).length)
+		details.push(`params=${JSON.stringify(request.params)}`);
+	console.log(
+		`${request.method} ${request.originalUrl}${details.length ? ` ${details.join(' ')}` : ''}`
+	);
 	next();
 };
 
