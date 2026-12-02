@@ -18,6 +18,8 @@ exports.getFreshQuotes = (ticker, now = Date.now()) => {
 						platform: stream[host].data.market.name,
 						bid: quote.bid,
 						ask: quote.ask,
+						bidSize: quote.bidSize,
+						askSize: quote.askSize,
 						timestamp: quote.timestamp,
 						ticker: ticker.toUpperCase(),
 					});

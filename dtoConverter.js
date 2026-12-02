@@ -7,6 +7,8 @@ const toMarketPriceStreamDto = (marketTickerStream, ticker) => {
 		price: scalar.last ?? scalar.price ?? null,
 		...(scalar.bid && { bid: scalar.bid }),
 		...(scalar.ask && { ask: scalar.ask }),
+		...(scalar.bidSize && { bidSize: scalar.bidSize }),
+		...(scalar.askSize && { askSize: scalar.askSize }),
 		...(scalar.timestamp && { timestamp: scalar.timestamp }),
 		...(ttl && scalar.timestamp && { stale: Date.now() - scalar.timestamp > ttl }),
 		...(marketTickerStream.connected === false && { connected: false }),

@@ -116,9 +116,13 @@ const getQuote = (market, messageResponse, appTicker) => {
 		appTicker || market.tickerRequest.toUpperCase()
 	);
 	const eventTime = extractSide(websocket.pathToTimestamp, messageResponse, marketTickerName);
+	const bidSize = extractSide(websocket.pathToBidSize, messageResponse, marketTickerName);
+	const askSize = extractSide(websocket.pathToAskSize, messageResponse, marketTickerName);
 	return {
 		bid: extractSide(websocket.pathToBidPrice, messageResponse, marketTickerName),
 		ask: extractSide(websocket.pathToAskPrice, messageResponse, marketTickerName),
+		...(bidSize !== null && { bidSize }),
+		...(askSize !== null && { askSize }),
 		last: extractSide(websocket.pathToPrice, messageResponse, marketTickerName),
 		timestamp: eventTime || Date.now(),
 	};
