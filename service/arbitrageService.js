@@ -26,15 +26,15 @@ const buildLiquidity = (marketPriceI, marketPriceJ) => {
 	const minRealizable = Math.min(...notionals);
 	const sizes = [marketPriceI.askSize, marketPriceJ.bidSize].filter(isValidSize);
 	const maxQty = sizes.length ? Math.min(...sizes) : null;
-	const profitPerUnit = sellPrice(marketPriceJ) - buyPrice(marketPriceI);
+	const inputNotional = maxQty !== null ? maxQty * buyPrice(marketPriceI) : null;
 	const quote = String(marketPriceI.ticker || '').split('-')[1];
+	const threshold = minRealizableUsd();
 	return {
 		minRealizable,
-		...(maxQty !== null && {
-			maxQty,
-			realizableProfit: profitPerUnit * maxQty,
-		}),
-		illiquid: USD_LIKE_QUOTES.has(quote) ? minRealizable < minRealizableUsd() : null,
+		...(maxQty !== null && { maxQty, inputNotional }),
+		illiquid: USD_LIKE_QUOTES.has(quote)
+			? minRealizable < threshold || (inputNotional !== null && inputNotional < threshold)
+			: null,
 	};
 };
 

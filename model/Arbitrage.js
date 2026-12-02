@@ -13,7 +13,7 @@ const arbitrageSchema = new mongoose.Schema({
 	transactions: [transactionSchema],
 	profitPercentage: Number,
 	profitPerUnit: Number,
-	liquidity: { minRealizable: Number, maxQty: Number, realizableProfit: Number, illiquid: Boolean },
+	liquidity: { minRealizable: Number, maxQty: Number, inputNotional: Number, illiquid: Boolean },
 	date: Date,
 	priceBasis: { type: String, select: false },
 });
