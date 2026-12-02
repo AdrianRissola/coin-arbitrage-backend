@@ -56,6 +56,26 @@ test.each([
 	expect(helper.getMarketPairCurrency(market(changes), 'websocket', 'BTC-USDT')).toBe(expected);
 });
 
+test.each([
+	['BTC-USD', 'BTCUSD'],
+	['DOGE-USD', 'DOGE:USD'],
+	['BTC-DOGE', 'BTC:DOGE'],
+	['DOGE-PEPE', 'DOGE:PEPE'],
+	['ETH-BTC', 'ETHBTC'],
+])('uses longSymbolSeparator when either symbol reaches the length threshold', (pair, expected) => {
+	const input = market({
+		separator: '',
+		longSymbolSeparator: ':',
+		longSymbolMinLength: 4,
+	});
+	expect(helper.getMarketPairCurrency(input, 'websocket', pair)).toBe(expected);
+});
+
+test('longSymbolSeparator is ignored without longSymbolMinLength', () => {
+	const input = market({ separator: '', longSymbolSeparator: ':' });
+	expect(helper.getMarketPairCurrency(input, 'websocket', 'DOGE-USD')).toBe('DOGEUSD');
+});
+
 test('REST conversion reads symbol aliases from the REST configuration', () => {
 	const input = market();
 	input.com.api.rest = {

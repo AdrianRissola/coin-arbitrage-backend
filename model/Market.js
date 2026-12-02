@@ -50,6 +50,8 @@ const tickerPatternSchema = new mongoose.Schema({
 	baseCurrencyCaseFunction: String,
 	quoteCurrencyCaseFunction: String,
 	separator: String,
+	longSymbolSeparator: String,
+	longSymbolMinLength: Number,
 	currencies: [appSymbolToMarketSymbolSchema],
 	quoteCurrencyFirst: Boolean,
 });
