@@ -80,7 +80,7 @@ const block = result =>
 			quote =>
 				`  ${quote.ticker}: two-sided=${quote.twoSided ? 'yes' : 'no'} bid=${
 					quote.bid ?? '-'
-				} ask=${quote.ask ?? '-'} last=${quote.last ?? '-'} ageMs=${quote.ageMs ?? '-'}`
+				} ask=${quote.ask ?? '-'} bidSz=${quote.bidSize ?? '-'} askSz=${quote.askSize ?? '-'} last=${quote.last ?? '-'} ageMs=${quote.ageMs ?? '-'}`
 		),
 		...result.nonQuotes.map(frame => `  inbound: ${frame}`),
 		...result.events.map(event => `  ${event}`),
@@ -299,7 +299,7 @@ const runSmoke = async (options, runtime, { output = outputLine, now = Date.now,
 							{};
 						current.quotes = options.tickers.map(ticker => {
 							const quote = prices[ticker] || {};
-							const { bid = null, ask = null, last = null, timestamp } = quote;
+							const { bid = null, ask = null, bidSize = null, askSize = null, last = null, timestamp } = quote;
 							const ageMs =
 								timestamp == null ? null : now() - new Date(timestamp).getTime();
 							const twoSided =
@@ -309,7 +309,7 @@ const runSmoke = async (options, runtime, { output = outputLine, now = Date.now,
 								typeof ask === 'number' &&
 								Number.isFinite(ask) &&
 								ask > 0;
-							return { ticker, bid, ask, last, ageMs, twoSided };
+							return { ticker, bid, ask, bidSize, askSize, last, ageMs, twoSided };
 						});
 					}
 					await client.close({ allMarkets: true });
