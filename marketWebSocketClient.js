@@ -428,6 +428,12 @@ const handleConnection = (shard, connection) => {
 			if (!acceptsMessages()) return;
 			shard.inboundCount += 1;
 			shard.lastInboundAt = Date.now();
+			if (
+				message.type === 'utf8' &&
+				policy?.heartbeat?.message === 'ping' &&
+				message.utf8Data === 'pong'
+			)
+				return;
 			let parsedMessage;
 			try {
 				if (message.type === 'utf8') parsedMessage = JSON.parse(message.utf8Data);
