@@ -84,10 +84,13 @@ const getMarketPairCurrency = (market, api, pairCurrency) => {
 	base = baseMarketSymbol || base[market.com.api[api].tickerPattern.baseCurrencyCaseFunction]();
 	quote =
 		quoteMarketSymbol || quote[market.com.api[api].tickerPattern.quoteCurrencyCaseFunction]();
-	base = market.com.api[api].tickerPattern.prefix
-		? market.com.api[api].tickerPattern.prefix?.concat(base)
-		: base;
-	return base.concat(market.com.api[api].tickerPattern.separator).concat(quote);
+	const pattern = market.com.api[api].tickerPattern;
+	const useLongSymbolSeparator =
+		pattern.longSymbolSeparator &&
+		(base.length >= pattern.longSymbolMinLength ||
+			quote.length >= pattern.longSymbolMinLength);
+	base = pattern.prefix ? pattern.prefix.concat(base) : base;
+	return base.concat(useLongSymbolSeparator ? pattern.longSymbolSeparator : pattern.separator).concat(quote);
 };
 
 exports.getMarketPairCurrency = (market, api, pairCurrency) =>
