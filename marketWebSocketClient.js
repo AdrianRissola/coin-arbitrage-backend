@@ -307,6 +307,8 @@ const planSubscriptions = (shard, initial = false) => {
 
 const valueAt = (value, path) => path.reduce((current, key) => current?.[key], value);
 
+const verboseWs = () => process.env.LOG_VERBOSE_WS === 'true';
+
 const startHeartbeat = shard => {
 	const { heartbeat } = shard.hostState.policy;
 	if (!heartbeat || heartbeat.intervalSeconds === null) return;
@@ -324,6 +326,8 @@ const startHeartbeat = shard => {
 			kind: 'control',
 			sendFunction: heartbeat.sendFunction,
 		});
+		if (verboseWs())
+			console.log(`[hb] ${shard.hostState.host} ping enqueued (idle=${idle})`);
 	}, heartbeat.intervalSeconds * 1000);
 };
 
@@ -471,6 +475,8 @@ const handleConnection = (shard, connection) => {
 					}),
 					{ kind: 'control', sendFunction: policy.heartbeat.sendFunction }
 				);
+				if (verboseWs())
+					console.log(`[hb] ${hostState.host} replied to server heartbeat`);
 				return;
 			}
 			const foundMmarket = marketsDBmanager.getMarketByWebsocketHost(hostState.host);
