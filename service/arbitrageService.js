@@ -15,15 +15,25 @@ const minRealizableUsd = () => {
 	return Number.isFinite(value) && value > 0 ? value : 100;
 };
 const buildLiquidity = (marketPriceI, marketPriceJ) => {
-	const notionals = [
-		isValidSize(marketPriceI.askSize) ? buyPrice(marketPriceI) * marketPriceI.askSize : null,
-		isValidSize(marketPriceJ.bidSize) ? sellPrice(marketPriceJ) * marketPriceJ.bidSize : null,
-	].filter(value => value !== null);
+	const buyNotional = isValidSize(marketPriceI.askSize)
+		? buyPrice(marketPriceI) * marketPriceI.askSize
+		: null;
+	const sellNotional = isValidSize(marketPriceJ.bidSize)
+		? sellPrice(marketPriceJ) * marketPriceJ.bidSize
+		: null;
+	const notionals = [buyNotional, sellNotional].filter(value => value !== null);
 	if (!notionals.length) return null;
 	const minRealizable = Math.min(...notionals);
+	const sizes = [marketPriceI.askSize, marketPriceJ.bidSize].filter(isValidSize);
+	const maxQty = sizes.length ? Math.min(...sizes) : null;
+	const profitPerUnit = sellPrice(marketPriceJ) - buyPrice(marketPriceI);
 	const quote = String(marketPriceI.ticker || '').split('-')[1];
 	return {
 		minRealizable,
+		...(maxQty !== null && {
+			maxQty,
+			realizableProfit: profitPerUnit * maxQty,
+		}),
 		illiquid: USD_LIKE_QUOTES.has(quote) ? minRealizable < minRealizableUsd() : null,
 	};
 };
