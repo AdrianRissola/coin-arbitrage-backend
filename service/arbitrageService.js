@@ -134,6 +134,15 @@ const save = async arbitrage => {
 };
 
 const saveMaxProfitArbitrageByTicker = async arbitrage => {
+	if (arbitrage.liquidity && arbitrage.liquidity.illiquid === true) {
+		const tx = arbitrage.transactions;
+		console.log(
+			`illiquid arbitrage skipped: ${tx[0].pair} ${tx[0].market}->${tx[1].market} ` +
+				`${arbitrage.profitPercentage.toFixed(4)}% realizable ~${arbitrage.liquidity.minRealizable.toFixed(2)}`
+		);
+		return null;
+	}
+
 	const findArbitrageByPairAndMarketsQuery = {
 		'transactions.0.pair': arbitrage.transactions[0].pair,
 		'transactions.0.market': arbitrage.transactions[0].market,
