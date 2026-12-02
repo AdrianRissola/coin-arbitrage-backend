@@ -2,31 +2,55 @@ const logHelper = require('../logHelper');
 const Arbitrage = require('../model/Arbitrage');
 
 const isValidQuotePrice = price => typeof price === 'number' && Number.isFinite(price) && price > 0;
+const isValidSize = size => typeof size === 'number' && Number.isFinite(size) && size > 0;
 const buyPrice = marketPrice =>
 	isValidQuotePrice(marketPrice.ask) ? marketPrice.ask : null;
 const sellPrice = marketPrice =>
 	isValidQuotePrice(marketPrice.bid) ? marketPrice.bid : null;
 const percentage = (buyAsk, sellBid) => (100 * (sellBid - buyAsk)) / buyAsk;
 
-const buildArbitrage = (marketPriceI, marketPriceJ) => ({
-	transactions: [
-		{
-			type: 'BUY',
-			market: marketPriceI.platform,
-			pair: marketPriceI.ticker,
-			price: buyPrice(marketPriceI),
-		},
-		{
-			type: 'SELL',
-			market: marketPriceJ.platform,
-			pair: marketPriceJ.ticker,
-			price: sellPrice(marketPriceJ),
-		},
-	],
-	profitPerUnit: sellPrice(marketPriceJ) - buyPrice(marketPriceI),
-	profitPercentage: percentage(buyPrice(marketPriceI), sellPrice(marketPriceJ)),
-	date: new Date(),
-});
+const USD_LIKE_QUOTES = new Set(['USD', 'USDT', 'USDC', 'DAI', 'FDUSD', 'TUSD']);
+const minRealizableUsd = () => {
+	const value = Number(process.env.ARB_MIN_REALIZABLE_USD);
+	return Number.isFinite(value) && value > 0 ? value : 100;
+};
+const buildLiquidity = (marketPriceI, marketPriceJ) => {
+	const notionals = [
+		isValidSize(marketPriceI.askSize) ? buyPrice(marketPriceI) * marketPriceI.askSize : null,
+		isValidSize(marketPriceJ.bidSize) ? sellPrice(marketPriceJ) * marketPriceJ.bidSize : null,
+	].filter(value => value !== null);
+	if (!notionals.length) return null;
+	const minRealizable = Math.min(...notionals);
+	const quote = String(marketPriceI.ticker || '').split('-')[1];
+	return {
+		minRealizable,
+		illiquid: USD_LIKE_QUOTES.has(quote) ? minRealizable < minRealizableUsd() : null,
+	};
+};
+
+const buildArbitrage = (marketPriceI, marketPriceJ) => {
+	const liquidity = buildLiquidity(marketPriceI, marketPriceJ);
+	return {
+		transactions: [
+			{
+				type: 'BUY',
+				market: marketPriceI.platform,
+				pair: marketPriceI.ticker,
+				price: buyPrice(marketPriceI),
+			},
+			{
+				type: 'SELL',
+				market: marketPriceJ.platform,
+				pair: marketPriceJ.ticker,
+				price: sellPrice(marketPriceJ),
+			},
+		],
+		profitPerUnit: sellPrice(marketPriceJ) - buyPrice(marketPriceI),
+		profitPercentage: percentage(buyPrice(marketPriceI), sellPrice(marketPriceJ)),
+		...(liquidity && { liquidity }),
+		date: new Date(),
+	};
+};
 
 const priceComparator = (buyAsk, sellBid) => buyAsk < sellBid;
 
