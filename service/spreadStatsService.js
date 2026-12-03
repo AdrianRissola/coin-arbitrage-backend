@@ -44,7 +44,12 @@ const statOp = (bucket, pair) => {
 			update: {
 				$inc: inc,
 				$max: { maxPct: pair.maxPct, maxRunSamples: pair.maxRunSamples },
-				$set: { lastBuyAsk: pair.lastBuyAsk, lastSellBid: pair.lastSellBid },
+				$set: {
+					lastBuyAsk: pair.lastBuyAsk,
+					lastSellBid: pair.lastSellBid,
+					buySize: pair.buySize,
+					sellSize: pair.sellSize,
+				},
 			},
 			upsert: true,
 		},

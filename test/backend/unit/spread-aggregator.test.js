@@ -107,6 +107,20 @@ test('a route accumulates sums, maxima, skew, age and the latest quotes', () => 
 	expect(pair.bins).toEqual([0, 0, 0, 0, 1, 1, 0]);
 });
 
+test('the latest hitting tick records its executable sizes per side', () => {
+	const agg = aggregator();
+	agg.record('BTC-USDT', T0, [
+		{ ...quote('A', 9990, 10000), askSize: 3 },
+		{ ...quote('B', 10050, 11000), bidSize: 1.5 },
+	]);
+	agg.record('BTC-USDT', T0 + 5000, [
+		{ ...quote('A', 9990, 10000), askSize: 7 },
+		{ ...quote('B', 10050, 11000) },
+	]);
+	const [snapshot] = agg.drainAll();
+	expect(pairOf(snapshot, 'A', 'B')).toMatchObject({ buySize: 7, sellSize: null });
+});
+
 test('consecutive hitting ticks form one episode and a gap starts a new one', () => {
 	const agg = aggregator();
 	[true, true, true, false, true, true].forEach((hit, index) =>
