@@ -75,7 +75,7 @@ under test is replaced. Manager fixtures use its existing public setters.
 
 The API profile has 90 HTTP cases, 11 direct-controller probes and 19 native
 safety/recovery controls. Native controls retain a deliberately wrong HTTP
-status oracle. The legacy `api-market-map-failure`, `api-history-failure` and
+status oracle. The legacy `api-market-map-failure`, `api-stats-failure` and
 `api-current-error` identifiers now require bounded, completed JSON errors and
 successful subsequent requests, with natural zero exits and no skipped tests.
 Direct probes verify error forwarding without a success response; raw async

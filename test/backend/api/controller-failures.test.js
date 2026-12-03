@@ -113,5 +113,3 @@ test.each([
 		expect(result.type).toBe('application/json');
 	}
 );
-
-

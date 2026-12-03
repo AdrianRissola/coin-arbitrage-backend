@@ -89,9 +89,7 @@ test('last-seen realizable notional uses min size times last buy ask', async () 
 });
 
 test('null sizes suppress the notional instead of fabricating a one-sided value', async () => {
-	ArbitrageStat.find.mockReturnValue(
-		chain([statDoc({ buySize: null, lastBuyAsk: 100 })])
-	);
+	ArbitrageStat.find.mockReturnValue(chain([statDoc({ buySize: null, lastBuyAsk: 100 })]));
 	const result = await getRouteStats({
 		ticker: 'BTC-USDT',
 		buyMarket: 'Alpha',
@@ -124,9 +122,7 @@ test('coverage-only buckets surface explicit stats gaps', async () => {
 
 test('stats-only buckets and an in-progress trailing bucket are flagged', async () => {
 	ArbitrageStat.find.mockReturnValue(chain([statDoc({ bucket: bucket(0) })]));
-	ArbitrageCoverage.find.mockReturnValue(
-		chain([coverageDoc({ bucket: bucket(0), ticks: 20 })])
-	);
+	ArbitrageCoverage.find.mockReturnValue(chain([coverageDoc({ bucket: bucket(0), ticks: 20 })]));
 	const result = await getRouteStats({
 		ticker: 'BTC-USDT',
 		buyMarket: 'Alpha',
@@ -139,9 +135,7 @@ test('stats-only buckets and an in-progress trailing bucket are flagged', async 
 
 test('market names with dots or spaces are escaped for coverage key lookup', async () => {
 	ArbitrageCoverage.find.mockReturnValue(
-		chain([
-			coverageDoc({ ask: { 'Crypto_com': 150 }, bid: { 'MEXC_Global': 120 } }),
-		])
+		chain([coverageDoc({ ask: { Crypto_com: 150 }, bid: { MEXC_Global: 120 } })])
 	);
 	const result = await getRouteStats({
 		ticker: 'BTC-USDT',

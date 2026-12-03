@@ -30,7 +30,7 @@ const probes = [
 	'http-passing',
 	'api-wrong-status',
 	'api-market-map-failure',
-	'api-history-failure',
+	'api-stats-failure',
 	'api-current-error',
 	'ws-wrong-send',
 	'ws-exchange-json-failure',

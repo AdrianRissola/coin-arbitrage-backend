@@ -107,10 +107,7 @@ test('Markets without ticker works on wire and disconnect clears its interval be
 	await closed;
 	expect(app.clock.intervals.has(timer)).toBe(false);
 });
-test.each([
-	{ channel: 'arbitrage', ticker: 'BTC-USDT' },
-	{ channel: 'Markets' },
-])(
+test.each([{ channel: 'arbitrage', ticker: 'BTC-USDT' }, { channel: 'Markets' }])(
 	'duplicate native %j subscriptions keep one timer and preserve shared exchanges',
 	async request => {
 		const app = await loadWire();

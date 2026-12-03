@@ -1,15 +1,15 @@
 const { loadHttpApp } = require('../../support/http-app.cjs');
-const ArbitrageStat = require('../../../model/ArbitrageStat');
-const ArbitrageCoverage = require('../../../model/ArbitrageCoverage');
+const ArbitrageStat = require('../../../../model/ArbitrageStat');
+const ArbitrageCoverage = require('../../../../model/ArbitrageCoverage');
 
 const emptyResult = () => ({ sort: () => ({ lean: () => Promise.resolve([]) }) });
 
 test('actual HTTP route-stats failure returns JSON and a later request succeeds', async () => {
 	const context = await loadHttpApp();
 	const failure = new Error('B3 HTTP route-stats query rejected');
-	jest
-		.spyOn(ArbitrageStat, 'find')
-		.mockImplementationOnce(() => ({ sort: () => ({ lean: () => Promise.reject(failure) }) }));
+	jest.spyOn(ArbitrageStat, 'find').mockImplementationOnce(() => ({
+		sort: () => ({ lean: () => Promise.reject(failure) }),
+	}));
 	jest.spyOn(ArbitrageCoverage, 'find').mockImplementation(emptyResult);
 	const result = await context.api
 		.get(
