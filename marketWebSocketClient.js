@@ -130,17 +130,29 @@ const getQuote = (market, messageResponse, appTicker) => {
 
 const getAppTicker = (market, messageResponse, shard) => {
 	let appTicker = null;
-	const { pathToTicker } = market.com.api.websocket;
-	if (pathToTicker && pathToTicker.length > 0) {
-		const marketTicker = marketApiResponseHandler.extractNumberFromTarget(
-			pathToTicker,
-			messageResponse,
-			{
-				valueType: 'string',
-				tickerKeyIndex: market.com.api.websocket.tickerKeyIndex,
+	const { pathToTicker, pathToTickerAlternates } = market.com.api.websocket;
+	const paths = [pathToTicker, ...(pathToTickerAlternates || [])].filter(
+		path => path && path.length > 0
+	);
+	if (paths.length > 0) {
+		let primaryError = null;
+		for (const path of paths) {
+			try {
+				const marketTicker = marketApiResponseHandler.extractNumberFromTarget(
+					path,
+					messageResponse,
+					{
+						valueType: 'string',
+						tickerKeyIndex: market.com.api.websocket.tickerKeyIndex,
+					}
+				);
+				appTicker = marketHelper.getAppTicker(market, 'websocket', marketTicker);
+				break;
+			} catch (error) {
+				if (!primaryError) primaryError = error;
 			}
-		);
-		appTicker = marketHelper.getAppTicker(market, 'websocket', marketTicker);
+		}
+		if (!appTicker && primaryError) throw primaryError;
 	} else if (market.com.api.websocket.pathToSubscriptionId)
 		appTicker = shard.subscriptionIds[getSubscriptionId(market, messageResponse)];
 	// if (!appTicker) console.log('appTicker not found:', market.name, messageResponse);
@@ -164,6 +176,16 @@ const putMessage = (connection, rawMessage, parsedMessage, market, shard) => {
 	const host = connection.socket.servername;
 	const quote = getQuote(market, parsedMessage, appTicker);
 	const subscriptionId = getSubscriptionId(market, parsedMessage);
+
+	const { quoteTtlMs } = market.com.api.websocket;
+	const previous = marketHostToMessage[host]?.data?.tickerPrices?.[appTicker];
+	if (previous && quoteTtlMs && Date.now() - previous.timestamp <= quoteTtlMs) {
+		if (quote.bid === null) quote.bid = previous.bid;
+		if (quote.ask === null) quote.ask = previous.ask;
+		if (quote.bidSize === undefined) quote.bidSize = previous.bidSize;
+		if (quote.askSize === undefined) quote.askSize = previous.askSize;
+		if (quote.last === null) quote.last = previous.last;
+	}
 
 	if (
 		(!quote.bid && !quote.ask && !quote.last) ||

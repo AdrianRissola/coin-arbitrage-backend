@@ -512,6 +512,48 @@ test('an unattributable price cannot overwrite the requested ticker quote', asyn
 	).toBeUndefined();
 });
 
+const bybitLike = {
+	pathToTicker: ['data', 's'],
+	pathToTickerAlternates: [['data', 'symbol']],
+	pathToBidPrice: ['data', 'b'],
+	pathToAskPrice: ['data', 'a'],
+	pathToPrice: ['data', 'lastPrice'],
+	quoteTtlMs: 5000,
+};
+
+test('an alternate ticker path attributes a frame that lacks the primary field', async () => {
+	const socket = await open(bybitLike);
+	await deliver(socket, { data: { symbol: 'BTC-USDT', lastPrice: '50' } });
+	expect(
+		context.module.getAllMarketTickerStream()['alpha.invalid'].data.tickerPrices['BTC-USDT']
+	).toMatchObject({ last: 50 });
+});
+
+test('a supplementary-channel frame merges missing fields from a fresh quote', async () => {
+	const socket = await open(bybitLike);
+	await deliver(socket, { data: { s: 'BTC-USDT', b: '10', a: '11' } });
+	await deliver(socket, { data: { symbol: 'BTC-USDT', lastPrice: '10.5' } });
+	expect(
+		context.module.getAllMarketTickerStream()['alpha.invalid'].data.tickerPrices['BTC-USDT']
+	).toMatchObject({ bid: 10, ask: 11, last: 10.5 });
+});
+
+test('missing fields are not merged once the stored quote exceeds its TTL', async () => {
+	const socket = await open(bybitLike);
+	await deliver(socket, { data: { s: 'BTC-USDT', b: '10', a: '11' } });
+	jest.setSystemTime(Date.now() + 6000);
+	await deliver(socket, { data: { symbol: 'BTC-USDT', lastPrice: '10.5' } });
+	expect(
+		context.module.getAllMarketTickerStream()['alpha.invalid'].data.tickerPrices['BTC-USDT']
+	).toMatchObject({ bid: null, ask: null, last: 10.5 });
+});
+
+test('a frame failing every ticker path is dropped without storing a quote', async () => {
+	const socket = await open(bybitLike);
+	await deliver(socket, { data: { x: 'BTC-USDT', lastPrice: '50' } });
+	expect(context.module.getAllMarketTickerStream()).toEqual({});
+});
+
 test('a wrong-ticker price does not replace or clear the requested ticker quote', async () => {
 	const socket = await open({}, ['BTC-USDT', 'ETH-USD']);
 	await deliver(socket, { symbol: 'BTC-USDT', price: 80 });
