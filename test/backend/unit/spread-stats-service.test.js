@@ -28,6 +28,8 @@ const snapshot = () => ({
 			sumAgeMs: 900,
 			lastBuyAsk: 100,
 			lastSellBid: 100.25,
+			buySize: 1.5,
+			sellSize: 2.5,
 		},
 	],
 });
@@ -77,7 +79,7 @@ test('stat operations increment only populated bins with their matching sums', (
 						'sums.b2': 0.25,
 					},
 					$max: { maxPct: 0.25, maxRunSamples: 2 },
-					$set: { lastBuyAsk: 100, lastSellBid: 100.25 },
+					$set: { lastBuyAsk: 100, lastSellBid: 100.25, buySize: 1.5, sellSize: 2.5 },
 				},
 				upsert: true,
 			},

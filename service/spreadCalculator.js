@@ -21,6 +21,8 @@ const computeSpreads = (quotes, { maxSkewMs, now } = {}) => {
 				sellMarket: sell.platform,
 				buyAsk: buy.ask,
 				sellBid: sell.bid,
+				buyAskSize: buy.askSize ?? null,
+				sellBidSize: sell.bidSize ?? null,
 				grossPct: (100 * (sell.bid - buy.ask)) / buy.ask,
 				skewMs,
 				ageMs,

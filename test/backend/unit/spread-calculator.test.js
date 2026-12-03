@@ -31,6 +31,17 @@ test('gross percentage is relative to the buy Ask, never the sell Bid', () => {
 	});
 });
 
+test('spreads carry the executable top-of-book sizes, null when absent', () => {
+	const quotes = [
+		{ ...quote('A', 99, 100), askSize: 2.5 },
+		{ ...quote('B', 105, 106), bidSize: 1.5 },
+	];
+	const [spread] = computeSpreads(quotes);
+	expect(spread).toMatchObject({ buyAskSize: 2.5, sellBidSize: 1.5 });
+	const [bare] = computeSpreads([quote('A', 99, 100), quote('B', 105, 106)]);
+	expect(bare).toMatchObject({ buyAskSize: null, sellBidSize: null });
+});
+
 test('a market without an Ask cannot buy and a market without a Bid cannot sell', () => {
 	const spreads = computeSpreads([
 		quote('OnlyAsk', null, 100),

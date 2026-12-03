@@ -18,6 +18,8 @@ const newPairStat = (ticker, spread) => ({
 	sumAgeMs: 0,
 	lastBuyAsk: null,
 	lastSellBid: null,
+	buySize: null,
+	sellSize: null,
 });
 
 class SpreadAggregator {
@@ -78,6 +80,8 @@ class SpreadAggregator {
 				stat.sumAgeMs += spread.ageMs || 0;
 				stat.lastBuyAsk = spread.buyAsk;
 				stat.lastSellBid = spread.sellBid;
+				stat.buySize = spread.buyAskSize;
+				stat.sellSize = spread.sellBidSize;
 			});
 		this.runs.set(ticker, active);
 	}
