@@ -160,7 +160,7 @@ test.each(['all', 'ALL', 'aLl'])(
 	'ticker %s expands real manager names before opening feeds',
 	async ticker => {
 		const { socket } = accept();
-		await deliver(socket, { channel: 'bestArbitrage', ticker });
+		await deliver(socket, { channel: 'arbitrage', ticker });
 		expect(client.openAndSend).toHaveBeenCalledWith({ tickers: ['BTC-USDT', 'ETH-USD'] });
 	}
 );
@@ -175,7 +175,7 @@ test('frontend capital Markets with no ticker is a valid subscription', async ()
 		markets: { connectedMarkets: ['alpha.invalid'], disconnectedMarkets: [] },
 	});
 });
-test.each(['markets', 'Arbitrage', 'bestarbitrage', 'unknown'])(
+test.each(['markets', 'Arbitrage', 'bestArbitrage', 'bestarbitrage', 'unknown'])(
 	'case-sensitive/unknown channel %s opens feeds but creates no update interval',
 	async channel => {
 		const { socket } = accept();
@@ -259,7 +259,6 @@ test('different subscriptions clear known interval fields before installing the 
 });
 test.each([
 	{ channel: 'arbitrage', ticker: 'BTC-USDT' },
-	{ channel: 'bestArbitrage', ticker: 'ALL' },
 	{ channel: 'Markets' },
 ])('identical subscriptions %j keep one interval and disconnect clears it', async request => {
 	const { socket } = accept();
@@ -291,7 +290,6 @@ test('arbitrage failures are caught and cancel the current interval', async () =
 });
 test.each([
 	{ channel: 'arbitrage', ticker: 'BTC-USDT' },
-	{ channel: 'bestArbitrage', ticker: 'ALL' },
 	{ channel: 'Markets' },
 ])('a closed connection skips %j work and cancels its interval', async request => {
 	const { socket } = accept();
@@ -325,7 +323,6 @@ test('Markets callback failure cancels its interval without an unhandled rejecti
 });
 test.each([
 	{ channel: 'arbitrage', ticker: 'BTC-USDT' },
-	{ channel: 'bestArbitrage', ticker: 'ALL' },
 	{ channel: 'Markets' },
 ])('disconnect during pending %j work prevents a late send', async request => {
 	const gate = deferred();
@@ -344,7 +341,6 @@ test.each([
 test.each(
 	[
 		{ channel: 'arbitrage', ticker: 'BTC-USDT' },
-		{ channel: 'bestArbitrage', ticker: 'ALL' },
 		{ channel: 'Markets' },
 	].flatMap(request => [false, true].map(reject => [request, reject]))
 )(

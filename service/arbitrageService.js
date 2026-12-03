@@ -1,5 +1,4 @@
 const logHelper = require('../logHelper');
-const Arbitrage = require('../model/Arbitrage');
 
 const isValidQuotePrice = price => typeof price === 'number' && Number.isFinite(price) && price > 0;
 const isValidSize = size => typeof size === 'number' && Number.isFinite(size) && size > 0;
@@ -121,65 +120,4 @@ const calculateArbitrages = (
 	return arbitrages;
 };
 
-const save = async arbitrage => {
-	const newArbitrage = new Arbitrage({ ...arbitrage, priceBasis: 'bidAsk' });
-	const newArbitrageSaved = await newArbitrage
-		.save()
-		.then(arbit => arbit)
-		.catch(err => {
-			console.error(err);
-			throw err;
-		});
-	return newArbitrageSaved;
-};
-
-const saveMaxProfitArbitrageByTicker = async arbitrage => {
-	if (arbitrage.liquidity && arbitrage.liquidity.illiquid === true) {
-		const tx = arbitrage.transactions;
-		console.log(
-			`illiquid arbitrage skipped: ${tx[0].pair} ${tx[0].market}->${tx[1].market} ` +
-				`${arbitrage.profitPercentage.toFixed(4)}% realizable ~${arbitrage.liquidity.minRealizable.toFixed(2)}`
-		);
-		return null;
-	}
-
-	const findArbitrageByPairAndMarketsQuery = {
-		'transactions.0.pair': arbitrage.transactions[0].pair,
-		'transactions.0.market': arbitrage.transactions[0].market,
-		'transactions.1.market': arbitrage.transactions[1].market,
-		priceBasis: 'bidAsk',
-	};
-	const maxProfitArbitrageList = await Arbitrage.find(findArbitrageByPairAndMarketsQuery)
-		.sort({ profitPercentage: -1 })
-		.limit(1);
-	const maxProfitArbitrage = maxProfitArbitrageList[0];
-	let newArbitrageSaved = null;
-	if (!maxProfitArbitrage || maxProfitArbitrage.profitPercentage < arbitrage.profitPercentage) {
-		newArbitrageSaved = await save(arbitrage);
-		const tx = newArbitrageSaved.transactions;
-		const pct = Number(newArbitrageSaved.profitPercentage);
-		console.log(
-			`new arbitrage saved: ${tx[0].pair} ${tx[0].market}->${tx[1].market} ${Number.isFinite(pct) ? `${pct.toFixed(4)}%` : 'NA'}`
-		);
-	}
-	return newArbitrageSaved;
-};
-
-const getByTickerOrderByDateDesc = async tickers => {
-	const findArbitrageByPair = {
-		'transactions.0.pair': { $in: tickers },
-		priceBasis: 'bidAsk',
-	};
-	const arbitrageList = await Arbitrage.find(findArbitrageByPair).sort({ date: -1 });
-	console.log(
-		`arbitrageService.getByTickerOrderByDateDesc(${tickers}) length:`,
-		arbitrageList.length
-	);
-	return arbitrageList;
-};
-
-module.exports = {
-	calculateArbitrages,
-	saveMaxProfitArbitrageByTicker,
-	getByTickerOrderByDateDesc,
-};
+module.exports = { calculateArbitrages };

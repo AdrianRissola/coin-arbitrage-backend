@@ -5,14 +5,12 @@ jest.mock('../../../marketWebSocketClient', () => ({
 	close: jest.fn(),
 }));
 
-const { setImmediate } = require('node:timers');
 const client = require('../../../marketWebSocketClient');
 const manager = require('../../../marketsDBmanager');
-const arbitrage = require('../../../service/arbitrageService');
 const server = require('../../../service/webSocketServerService');
 const clientService = require('../../../service/webSocketClientService');
 const seed = require('../../fixtures/contracts/v1/seed.json');
-const { market, clone, deferred, now } = require('../support/b2-fixtures.cjs');
+const { market, clone, now } = require('../support/b2-fixtures.cjs');
 
 const quote = (last, bid, ask) => ({ bid, ask, last });
 const stream = () => ({
@@ -56,7 +54,6 @@ beforeEach(() => {
 	jest.useFakeTimers({ now: new Date(now), doNotFake: ['performance'] });
 	jest.spyOn(console, 'log').mockImplementation(() => {});
 	jest.spyOn(console, 'error').mockImplementation(() => {});
-	jest.spyOn(arbitrage, 'saveMaxProfitArbitrageByTicker').mockResolvedValue(null);
 	client.getAllMarketTickerStream.mockReset().mockReturnValue(stream());
 	client.getWebSocketConnections.mockReset().mockReturnValue({});
 	client.connectAndSend.mockReset().mockResolvedValue({ opened: true });
@@ -94,7 +91,6 @@ test('single-ticker channel calculates literal profits from connected quotes, no
 		},
 		arbitrages: { 'BTC-USDT': { 'Alpha-Beta': expectedArbitrage } },
 	});
-	expect(arbitrage.saveMaxProfitArbitrageByTicker).toHaveBeenCalledWith(expectedArbitrage);
 });
 
 test('single-ticker channel keeps Last for display but does not arbitrate with Last-only quotes', async () => {
@@ -116,28 +112,6 @@ test('single-ticker channel keeps Last for display but does not arbitrate with L
 		arbitrages: null,
 		message: 'No arbitrage available for: BTC-USDT',
 	});
-	expect(arbitrage.saveMaxProfitArbitrageByTicker).not.toHaveBeenCalled();
-});
-
-test('single-ticker persistence is actually awaited before the channel proceeds', async () => {
-	const consumed = deferred();
-	const saved = deferred();
-	arbitrage.saveMaxProfitArbitrageByTicker.mockReturnValue({
-		then: (resolve, reject) => {
-			consumed.resolve();
-			return saved.promise.then(resolve, reject);
-		},
-	});
-	const response = server.getArbitrageChannelInfo('BTC-USDT');
-	await consumed.promise;
-	saved.resolve(null);
-	await expect(response).resolves.toMatchObject({ channel: 'arbitrage' });
-});
-
-test('a single-ticker persistence rejection propagates unchanged', async () => {
-	const error = new Error('controlled stream persistence failure');
-	arbitrage.saveMaxProfitArbitrageByTicker.mockRejectedValue(error);
-	await expect(server.getArbitrageChannelInfo('BTC-USDT')).rejects.toBe(error);
 });
 
 test('pair-map keys sort market names without rewriting financial BUY/SELL orientation', async () => {
@@ -151,7 +125,7 @@ test('pair-map keys sort market names without rewriting financial BUY/SELL orien
 	]);
 });
 
-test('three-price stream ordering selects the independent 45/25/20 profit literals and saves the first', async () => {
+test('three-price stream ordering selects the independent 45/25/20 profit literals', async () => {
 	const data = stream();
 	data.beta.data.tickerPrices['BTC-USDT'] = quote(100, 100, 100);
 	data.gamma = {
@@ -169,7 +143,6 @@ test('three-price stream ordering selects the independent 45/25/20 profit litera
 		[25, 25],
 		[20, 25],
 	]);
-	expect(arbitrage.saveMaxProfitArbitrageByTicker).toHaveBeenCalledWith(values['Alpha-Gamma']);
 });
 
 test('equal Ask and Bid stream quotes produce no arbitrage', async () => {
@@ -194,7 +167,6 @@ test('no or one connected quote retains null arbitrages and a no-data channel me
 		marketPrices: { 'BTC-USDT': [{ market: 'Alpha', price: 80 }] },
 		message: 'No arbitrage available for: BTC-USDT',
 	});
-	expect(arbitrage.saveMaxProfitArbitrageByTicker).not.toHaveBeenCalled();
 });
 
 test('empty stream map gives a valid empty single-ticker channel', async () => {
@@ -211,161 +183,6 @@ test.each([null, undefined])(
 	async data => {
 		client.getAllMarketTickerStream.mockReturnValue(data);
 		await expect(server.getArbitrageChannelInfo('BTC-USDT')).rejects.toThrow(TypeError);
-	}
-);
-
-test('best channel groups one real top-profit result per quote and persists both records', async () => {
-	const result = await server.getArbitrageChannelInfo('aLl');
-	expect(result.ticker).toBe('ALL');
-	expect(result.channel).toBe('bestArbitrage');
-	const records = result.bestArbitrages.arbitragesData;
-	expect(
-		records.map(value => [
-			value.arbitrage.transactions[0].pair,
-			value.arbitrage.profitPerUnit,
-			value.arbitrage.profitPercentage,
-		])
-	).toEqual([
-		['BTC-USDT', 45, 56.25],
-		['ETH-USD', 20, 25],
-	]);
-	expect(records[0].marketPrices).toEqual({
-		'BTC-USDT': [
-			{ market: 'Alpha', price: 77, bid: 79, ask: 80 },
-			{ market: 'Beta', price: 130, bid: 125, ask: 126 },
-			{ market: 'Offline', price: 1000, connected: false },
-		],
-	});
-	expect(arbitrage.saveMaxProfitArbitrageByTicker).toHaveBeenCalledTimes(2);
-});
-
-test('best channel skips tickers with no profitable spread while retaining profitable quotes', async () => {
-	const data = stream();
-	data.alpha.data.tickerPrices['BTC-USDT'] = {
-		bid: 99,
-		ask: 100,
-		last: 99.5,
-		timestamp: Date.now(),
-	};
-	data.beta.data.tickerPrices['BTC-USDT'] = {
-		bid: 100,
-		ask: 101,
-		last: 100.5,
-		timestamp: Date.now(),
-	};
-	client.getAllMarketTickerStream.mockReturnValue(data);
-
-	const result = await server.getArbitrageChannelInfo('ALL');
-
-	expect(
-		result.bestArbitrages.arbitragesData.map(row => row.arbitrage.transactions[0].pair)
-	).toEqual(['ETH-USD']);
-	expect(arbitrage.saveMaxProfitArbitrageByTicker).toHaveBeenCalledTimes(1);
-});
-
-test('best channel returns an empty envelope when connected markets have no profitable spreads', async () => {
-	const data = stream();
-	data.alpha.data.tickerPrices['BTC-USDT'] = { bid: 99, ask: 100, last: 99.5 };
-	data.beta.data.tickerPrices['BTC-USDT'] = { bid: 100, ask: 101, last: 100.5 };
-	data.alpha.data.tickerPrices['ETH-USD'] = { bid: 79, ask: 80, last: 79.5 };
-	data.beta.data.tickerPrices['ETH-USD'] = { bid: 80, ask: 81, last: 80.5 };
-	client.getAllMarketTickerStream.mockReturnValue(data);
-
-	await expect(server.getArbitrageChannelInfo('ALL')).resolves.toEqual({
-		ticker: 'ALL',
-		channel: 'bestArbitrage',
-		bestArbitrages: { arbitragesData: [] },
-		message: 'No arbitrage available for: ALL',
-	});
-	expect(arbitrage.saveMaxProfitArbitrageByTicker).not.toHaveBeenCalled();
-});
-
-test.each([0, 1])('best channel awaits both saves when save %s finishes first', async first => {
-	const consumed = [deferred(), deferred()];
-	const saves = [deferred(), deferred()];
-	let settled = false;
-	arbitrage.saveMaxProfitArbitrageByTicker
-		.mockImplementationOnce(() => ({
-			then: (resolve, reject) => {
-				consumed[0].resolve();
-				return saves[0].promise.then(resolve, reject);
-			},
-		}))
-		.mockImplementationOnce(() => ({
-			then: (resolve, reject) => {
-				consumed[1].resolve();
-				return saves[1].promise.then(resolve, reject);
-			},
-		}));
-	const response = server.getArbitrageChannelInfo('ALL').then(result => {
-		settled = true;
-		return result;
-	});
-	try {
-		await expect(
-			Promise.race([
-				response.then(() => 'response'),
-				Promise.all(consumed.map(save => save.promise)).then(() => 'saves'),
-			])
-		).resolves.toBe('saves');
-		saves[first].resolve(null);
-		await new Promise(resolve => {
-			setImmediate(resolve);
-		});
-		expect(settled).toBe(false);
-	} finally {
-		saves.forEach(save => save.resolve(null));
-		await response;
-	}
-});
-
-test.each(['BTC-USDT', 'ETH-USD', 'both'])(
-	'best channel propagates persistence rejection for %s through its returned promise',
-	async ticker => {
-		const error = new Error('controlled best-arbitrage persistence failure');
-		arbitrage.saveMaxProfitArbitrageByTicker.mockImplementation(record => ({
-			then: (resolve, reject) =>
-				(ticker === 'both' || record.transactions[0].pair === ticker
-					? Promise.reject(error)
-					: Promise.resolve(null)
-				).then(resolve, reject),
-		}));
-		await expect(server.getArbitrageChannelInfo('ALL')).rejects.toBe(error);
-		expect(arbitrage.saveMaxProfitArbitrageByTicker).toHaveBeenCalledTimes(2);
-	}
-);
-
-test.each([
-	['uninitialised feed', null],
-	['empty feed', {}],
-	['one market', { alpha: stream().alpha }],
-	['disconnected markets', { offline: stream().offline }],
-])('ALL with %s returns the empty best envelope without persistence', async (name, data) => {
-	client.getAllMarketTickerStream.mockReturnValue(data);
-	await expect(server.getArbitrageChannelInfo('ALL')).resolves.toEqual({
-		channel: 'bestArbitrage',
-		ticker: 'ALL',
-		bestArbitrages: { arbitragesData: [] },
-		message: 'No arbitrage available for: ALL',
-	});
-	expect(arbitrage.saveMaxProfitArbitrageByTicker).not.toHaveBeenCalled();
-});
-
-test.each(['tickers', 'quote currencies'])(
-	'ALL with no available %s returns an empty best envelope',
-	async missing => {
-		manager.setAvailableCurrencies(
-			seed.currencies.filter(currency =>
-				missing === 'tickers' ? !currency.base : !currency.quote
-			)
-		);
-		await expect(server.getArbitrageChannelInfo('all')).resolves.toEqual({
-			channel: 'bestArbitrage',
-			ticker: 'ALL',
-			bestArbitrages: { arbitragesData: [] },
-			message: 'No arbitrage available for: all',
-		});
-		expect(arbitrage.saveMaxProfitArbitrageByTicker).not.toHaveBeenCalled();
 	}
 );
 

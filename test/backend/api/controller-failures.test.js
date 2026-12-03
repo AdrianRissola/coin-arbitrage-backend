@@ -39,29 +39,6 @@ test.each(['getAllMarkets', 'getAllMarketTickers'])(
 	}
 );
 
-test.each(['save', 'validation'])(
-	'POST arbitrage forwards real %s failure without sending success',
-	async kind => {
-		const context = await loadHttpApp({ listen: false });
-		const failure = new Error('controlled arbitrage save failure');
-		context.planSave('Arbitrage', kind === 'save' ? { error: failure } : {});
-		const output = response();
-		const next = jest.fn();
-		const caught = context.waitForError(args =>
-			kind === 'save' ? args[0] === failure : args[0]?.name === 'ValidationError'
-		);
-		context.controllers.arbitrage.saveArbitrage(
-			{ body: kind === 'save' ? {} : { profitPercentage: 'not-a-number' } },
-			output,
-			next
-		);
-		await caught;
-		expect(output.json).not.toHaveBeenCalled();
-		expect(next).toHaveBeenCalledTimes(1);
-		expect(next).toHaveBeenCalledWith(kind === 'save' ? failure : expect.any(Error));
-	}
-);
-
 test('raw controller missing market tickers forwards BAD_REQUEST through next', async () => {
 	const context = await loadHttpApp({ listen: false });
 	const output = response();
@@ -89,23 +66,6 @@ test.each([
 		expect(next).not.toHaveBeenCalled();
 	}
 );
-
-test('raw history query returns its rejection for the route adapter', async () => {
-	const context = await loadHttpApp({ listen: false });
-	const failure = new Error('controlled history query failure');
-	context.historySort.mockRejectedValue(failure);
-	const output = response();
-	const next = jest.fn();
-	await expect(
-		context.controllers.arbitrage.getAllHistoricalArbitrages(
-			{ query: { tickers: ['BTC-USDT'] } },
-			output,
-			next
-		)
-	).rejects.toBe(failure);
-	expect(output.json).not.toHaveBeenCalled();
-	expect(next).not.toHaveBeenCalled();
-});
 
 test('current arbitrages stop after forwarding a market-price failure', async () => {
 	const context = await loadHttpApp({ listen: false });
@@ -139,18 +99,6 @@ test.each([
 	['post', '/markets', {}, () => {}, 400],
 	['post', '/currency', {}, () => {}],
 	['post', '/markets/tickers/websockets', { action: 'open' }, () => {}],
-	[
-		'post',
-		'/arbitrages',
-		{},
-		context => context.planSave('Arbitrage', { error: new Error('controlled save failure') }),
-	],
-	[
-		'post',
-		'/arbitrages',
-		{ profitPercentage: 'not-a-number' },
-		context => context.planSave('Arbitrage'),
-	],
 ])(
 	'%s %s completes a real JSON error response instead of hanging',
 	async (method, path, body, prepare, status = 500) => {
@@ -166,26 +114,4 @@ test.each([
 	}
 );
 
-test.each([undefined, 'ECONNRESET', 11000, 400])(
-	'history query error code %p is forwarded through the real HTTP error middleware',
-	async code => {
-		const context = await loadHttpApp();
-		context.historySort.mockRejectedValue(
-			Object.assign(new Error('controlled query failure'), { code })
-		);
-		const result = await context.api
-			.get(`${base}/historical-arbitrages?tickers[]=BTC-USDT`)
-			.timeout({ response: 1000, deadline: 2000 })
-			.expect(code === 400 ? 400 : 500);
-		expect(result.type).toBe('application/json');
-	}
-);
 
-test('missing POST arbitrage body stops before model persistence', async () => {
-	const context = await loadHttpApp({ listen: false });
-	const output = response();
-	context.controllers.arbitrage.saveArbitrage({}, output, jest.fn());
-	expect(output.status).toHaveBeenCalledWith(400);
-	expect(output.json).toHaveBeenCalledTimes(1);
-	expect(context.saved).toEqual([]);
-});
