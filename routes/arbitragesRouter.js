@@ -37,16 +37,14 @@ router.post('/coin-arbitrage/crypto/currency', handle(marketController.saveCurre
 router.get('/coin-arbitrage/crypto/current-arbitrages', handle(arbitragesController.getArbitrages));
 
 router.get(
-	'/coin-arbitrage/crypto/historical-arbitrages',
-	handle(arbitragesController.getAllHistoricalArbitrages)
-);
-
-router.get(
 	'/coin-arbitrage/crypto/arbitrage-candidates',
 	handle(arbitragesController.getArbitrageCandidates)
 );
 
-router.post('/coin-arbitrage/crypto/arbitrages', handle(arbitragesController.saveArbitrage));
+router.get(
+	'/coin-arbitrage/crypto/arbitrage-stats/route',
+	handle(arbitragesController.getRouteStats)
+);
 
 router.post(
 	'/coin-arbitrage/crypto/markets/tickers/websockets',

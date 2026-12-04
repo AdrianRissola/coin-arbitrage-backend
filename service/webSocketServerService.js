@@ -1,7 +1,6 @@
 const marketWebSocketClient = require('../marketWebSocketClient');
 const dtoConverter = require('../dtoConverter');
 const arbitrageService = require('./arbitrageService');
-const marketsDBmanager = require('../marketsDBmanager');
 const quoteService = require('./quoteService');
 
 exports.streamAllMarketPrices = async ticker => {
@@ -56,87 +55,16 @@ const getAllArbitrages = async filters => {
 
 exports.getMarketsChannelInfo = async () => this.getMarketStatus();
 
-const getArbitrageByTicker = async ticker => {
-	const arbitrages = await getAllArbitrages({ ticker, formatResponse });
-	if (arbitrages && Object.keys(arbitrages[ticker.toUpperCase()])[0]) {
-		const tickerArbitrage = arbitrages[ticker.toUpperCase()];
-		const bestTickerArbitrage = tickerArbitrage[Object.keys(tickerArbitrage)[0]];
-		await arbitrageService.saveMaxProfitArbitrageByTicker(bestTickerArbitrage);
-	}
-	return arbitrages;
-};
-
-const getBestArbitrage = async () => {
-	const availableTickers = marketsDBmanager.getAllAvailableTickers();
-	let arbitragesList = [];
-	availableTickers.forEach(availableTicker => {
-		arbitragesList.push(getAllArbitrages({ ticker: availableTicker.name, top: 1 }));
-	});
-
-	arbitragesList = await Promise.all(arbitragesList);
-
-	arbitragesList = arbitragesList
-		.filter(tickerArbitrages => Array.isArray(tickerArbitrages) && tickerArbitrages.length > 0)
-		.map(tickerArbitrages => tickerArbitrages[0]);
-	let quoteCurrencyBestArbitrageList = [];
-	if (arbitragesList && arbitragesList.length > 0) {
-		const quoteCurrencies = marketsDBmanager.getAvailableCurrenciesByType('quote');
-		const tusd = arbitragesList.filter(a => a.transactions[0].pair.split('-')[1] === 'USDT');
-		quoteCurrencyBestArbitrageList = quoteCurrencies
-			.map(qc => {
-				return arbitragesList
-					.filter(arbit => arbit.transactions[0].pair.split('-')[1] === qc.symbol)
-					.reduce(
-						(max, arbit) =>
-							max.profitPercentage > arbit.profitPercentage ? max : arbit,
-						0
-					);
-			})
-			.filter(arbit => arbit != 0)
-			.sort((arbit, arbit2) => arbit.transactions[0].pair < arbit2.transactions[0].pair);
-
-		await Promise.all(
-			quoteCurrencyBestArbitrageList.map(arbit =>
-				arbitrageService.saveMaxProfitArbitrageByTicker(arbit)
-			)
-		);
-	}
-	return quoteCurrencyBestArbitrageList;
-};
+const getArbitrageByTicker = async ticker =>
+	getAllArbitrages({ ticker, formatResponse });
 
 exports.getArbitrageChannelInfo = async ticker => {
 	const arbitrageChannelInfo = {};
-	const bestArbitrages = {};
-	let arbitrages = null;
-	let currentTicker = null;
-	if (ticker.toUpperCase() !== 'ALL') {
-		arbitrages = await getArbitrageByTicker(ticker);
-		arbitrageChannelInfo.ticker = ticker;
-		currentTicker = ticker;
-		arbitrageChannelInfo.channel = 'arbitrage';
-		arbitrageChannelInfo.marketPrices = await this.streamAllMarketPrices(currentTicker);
-		arbitrageChannelInfo.arbitrages = arbitrages;
-	} else {
-		arbitrages = await getBestArbitrage();
-		arbitrageChannelInfo.ticker = 'ALL';
-		arbitrageChannelInfo.channel = 'bestArbitrage';
-
-		let prices = [];
-		let arbitragesData = [];
-		arbitrages.forEach(bestArbits => {
-			prices.push(this.streamAllMarketPrices(bestArbits.transactions[0].pair));
-		});
-		prices = await Promise.all(prices);
-		arbitrages.forEach(bestArbit => {
-			arbitragesData.push({
-				arbitrage: bestArbit,
-				marketPrices: prices.filter(price => price[bestArbit.transactions[0].pair])[0],
-			});
-		});
-
-		bestArbitrages.arbitragesData = arbitragesData;
-		arbitrageChannelInfo.bestArbitrages = bestArbitrages;
-	}
+	const arbitrages = await getArbitrageByTicker(ticker);
+	arbitrageChannelInfo.ticker = ticker;
+	arbitrageChannelInfo.channel = 'arbitrage';
+	arbitrageChannelInfo.marketPrices = await this.streamAllMarketPrices(ticker);
+	arbitrageChannelInfo.arbitrages = arbitrages;
 
 	if (!arbitrages || (Array.isArray(arbitrages) && arbitrages.length === 0))
 		arbitrageChannelInfo.message = `No arbitrage available for: ${ticker}`;

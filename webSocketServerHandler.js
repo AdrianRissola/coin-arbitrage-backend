@@ -133,7 +133,7 @@ exports.onRequest = (wsServer, request) => {
 				const isCurrent = () =>
 					version === subscriptionVersion && openAndConnected(connection);
 				if (!isCurrent()) return;
-				if (['arbitrage', 'bestArbitrage', 'Markets'].includes(channel)) {
+				if (['arbitrage', 'Markets'].includes(channel)) {
 					const intervalField =
 						channel === 'Markets' ? 'marketsIntervalId' : 'arbitrageIntervalId';
 					let busy = false;

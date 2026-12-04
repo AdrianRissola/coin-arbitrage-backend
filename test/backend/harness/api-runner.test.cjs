@@ -28,7 +28,7 @@ test('a wrong HTTP status oracle cannot appear green', () => {
 	assert.equal(result.report.stages[0].failedTests, 1);
 	assert.match(result.output, /expected 201.*got 200/);
 });
-['api-market-map-failure', 'api-history-failure', 'api-current-error'].forEach(name => {
+['api-market-map-failure', 'api-stats-failure', 'api-current-error'].forEach(name => {
 	test(`${name} requires completed error responses and recovery without failing the runner`, () => {
 		const result = probe(name);
 		assert.equal(result.status, 0, result.output);

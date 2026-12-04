@@ -12,6 +12,7 @@ const sumBins = (field, fromBin) => ({
 
 const routePipeline = ({ from, to, ticker, minBin }) => [
 	{ $match: { bucket: { $gte: from, $lt: to }, ...(ticker && { ticker }) } },
+	{ $sort: { bucket: 1 } },
 	{ $addFields: { qualHits: sumBins('bins', minBin), qualPct: sumBins('sums', minBin) } },
 	{ $match: { qualHits: { $gt: 0 } } },
 	{
@@ -24,6 +25,9 @@ const routePipeline = ({ from, to, ticker, minBin }) => [
 			maxRunSamples: { $max: '$maxRunSamples' },
 			days: { $addToSet: { $dateToString: { format: '%Y-%m-%d', date: '$bucket' } } },
 			lastSeen: { $max: '$bucket' },
+			lastBuyAsk: { $last: '$lastBuyAsk' },
+			buySize: { $last: '$buySize' },
+			sellSize: { $last: '$sellSize' },
 		},
 	},
 	{
@@ -39,6 +43,9 @@ const routePipeline = ({ from, to, ticker, minBin }) => [
 			maxRunSamples: 1,
 			days: 1,
 			lastSeen: 1,
+			lastBuyAsk: 1,
+			buySize: 1,
+			sellSize: 1,
 		},
 	},
 ];
@@ -117,6 +124,9 @@ const byMarket = (rows, limit) => {
 
 const groupers = { route: byRoute, ticker: byTicker, market: byMarket };
 
+// Opportunity score = hitRate x avgPct = expected gross % per evaluable tick.
+// It ranks statistical persistence only; executable depth (buySize/sellSize)
+// is exposed as separate evidence and intentionally not part of the score.
 const getCandidates = async ({
 	windowHours = 168,
 	minPct = 0.1,
@@ -157,6 +167,9 @@ const getCandidates = async ({
 			);
 			const hitRate = evaluable ? group.hits / evaluable : null;
 			const avgPct = group.pctSum / group.hits;
+			const bothSizes =
+				Number.isFinite(group.buySize) && Number.isFinite(group.sellSize);
+			const lastQty = bothSizes ? Math.min(group.buySize, group.sellSize) : null;
 			return {
 				ticker: rowTicker,
 				buyMarket,
@@ -171,6 +184,14 @@ const getCandidates = async ({
 				...(tickMs && { maxRunSeconds: (group.maxRunSamples * tickMs) / 1000 }),
 				activeDays: group.days.length,
 				lastSeen: group.lastSeen,
+				lastBuyAsk: group.lastBuyAsk ?? null,
+				buySize: group.buySize ?? null,
+				sellSize: group.sellSize ?? null,
+				lastQty,
+				lastInputNotional:
+					lastQty !== null && Number.isFinite(group.lastBuyAsk)
+						? lastQty * group.lastBuyAsk
+						: null,
 				score: hitRate === null ? 0 : hitRate * avgPct,
 			};
 		})
@@ -199,4 +220,99 @@ const getCandidates = async ({
 	};
 };
 
-module.exports = { getCandidates };
+const bucketMsFromEnv = () => {
+	const minutes = Number(process.env.SAMPLER_BUCKET_MINUTES);
+	return (Number.isInteger(minutes) && minutes > 0 ? minutes : 15) * 60 * 1000;
+};
+
+const getRouteStats = async ({
+	ticker,
+	buyMarket,
+	sellMarket,
+	windowHours = 72,
+	now = Date.now(),
+} = {}) => {
+	const from = new Date(now - windowHours * HOUR_MS);
+	const to = new Date(now);
+	const [stats, coverage] = await Promise.all([
+		ArbitrageStat.find({ ticker, buyMarket, sellMarket, bucket: { $gte: from, $lt: to } })
+			.sort({ bucket: 1 })
+			.lean(),
+		ArbitrageCoverage.find({ ticker, bucket: { $gte: from, $lt: to } })
+			.sort({ bucket: 1 })
+			.lean(),
+	]);
+
+	const bucketMs = bucketMsFromEnv();
+	const buyKey = marketKey(buyMarket);
+	const sellKey = marketKey(sellMarket);
+	let tickMs = null;
+	coverage.forEach(doc => {
+		if (Number.isFinite(doc.tickMs)) tickMs = Math.max(tickMs || 0, doc.tickMs);
+	});
+
+	const statsByBucket = new Map(stats.map(doc => [doc.bucket.getTime(), doc]));
+	const coverageByBucket = new Map(coverage.map(doc => [doc.bucket.getTime(), doc]));
+	const bucketTimes = [
+		...new Set([...statsByBucket.keys(), ...coverageByBucket.keys()]),
+	].sort((a, b) => a - b);
+
+	const buckets = bucketTimes.map(start => {
+		const stat = statsByBucket.get(start) || null;
+		const cover = coverageByBucket.get(start) || null;
+		const entry = { bucket: new Date(start), stats: null, coverage: null };
+		if (cover) {
+			const expectedTicks = tickMs ? Math.round(bucketMs / tickMs) : null;
+			const evaluableTicks = Math.min(cover.ask?.[buyKey] || 0, cover.bid?.[sellKey] || 0);
+			entry.coverage = {
+				ticks: cover.ticks,
+				evaluableTicks,
+				expectedTicks,
+				completeness: expectedTicks ? Math.min(1, cover.ticks / expectedTicks) : null,
+				partial: start + bucketMs > now,
+			};
+		}
+		if (stat) {
+			const bothSizes =
+				Number.isFinite(stat.buySize) && Number.isFinite(stat.sellSize);
+			const lastQty = bothSizes ? Math.min(stat.buySize, stat.sellSize) : null;
+			entry.stats = {
+				bins: stat.bins,
+				sums: stat.sums,
+				hits: BIN_EDGES.reduce((sum, _, i) => sum + (stat.bins?.[binKey(i)] || 0), 0),
+				maxPct: stat.maxPct,
+				episodes: stat.episodes,
+				maxRunSamples: stat.maxRunSamples,
+				lastBuyAsk: stat.lastBuyAsk,
+				lastSellBid: stat.lastSellBid,
+				buySize: stat.buySize ?? null,
+				sellSize: stat.sellSize ?? null,
+				lastQty,
+				lastInputNotional:
+					lastQty !== null && Number.isFinite(stat.lastBuyAsk)
+						? lastQty * stat.lastBuyAsk
+						: null,
+			};
+		}
+		return entry;
+	});
+
+	return {
+		meta: {
+			ticker,
+			buyMarket,
+			sellMarket,
+			windowHours,
+			from,
+			to,
+			bucketMs,
+			tickMs,
+			binEdges: BIN_EDGES,
+			statsBuckets: stats.length,
+			coverageBuckets: coverage.length,
+		},
+		buckets,
+	};
+};
+
+module.exports = { getCandidates, getRouteStats };

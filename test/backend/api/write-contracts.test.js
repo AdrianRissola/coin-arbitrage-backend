@@ -1,6 +1,5 @@
 const { loadHttpApp } = require('../support/http-app.cjs');
 const { market } = require('../support/b2-fixtures.cjs');
-const historical = require('../../fixtures/contracts/v1/historical-arbitrages.json');
 
 const base = '/coin-arbitrage/crypto';
 const price = () => [{ data: { price: '80' } }];
@@ -229,28 +228,5 @@ test.each([
 			},
 		});
 		expect(context.saved).toEqual([]);
-	}
-);
-
-test('POST arbitrage preserves actual model IDs/dates/transactions in JSON without a database', async () => {
-	const context = await loadHttpApp();
-	context.planSave('Arbitrage');
-	const response = await context.api.post(`${base}/arbitrages`).send(historical[0]).expect(200);
-	expect(response.type).toBe('application/json');
-	expect(response.body).toEqual(historical[0]);
-});
-
-test.each(['absent', 'non-JSON'])(
-	'POST arbitrage %s body is currently accepted as an empty model',
-	async kind => {
-		const context = await loadHttpApp();
-		context.planSave('Arbitrage');
-		const request = context.api.post(`${base}/arbitrages`);
-		if (kind === 'non-JSON') request.set('Content-Type', 'text/plain').send('not JSON');
-		const response = await request.expect(200);
-		expect(response.body.transactions).toEqual([]);
-		const { _id: id } = response.body;
-		expect(id).toMatch(/^[a-f0-9]{24}$/);
-		expect(response.body.profitPercentage).toBeUndefined();
 	}
 );

@@ -37,12 +37,10 @@ test('real handler, exchange parser, DTO/calculation and service serialize the s
 	const timer = await consumer.subscribe({ channel: 'arbitrage', ticker: 'BTC-USDT' });
 	expect(timer.delay).toBe(1000);
 	await app.feed();
-	app.planSave('Arbitrage');
 	const response = consumer.next();
 	await app.clock.run(timer);
 	expect(normaliseDates(await response)).toEqual(arbitrage);
-	expect(app.saved).toHaveLength(1);
-	expect(app.saved[0].document.profitPercentage).toBe(56.25);
+	expect(app.saved).toEqual([]);
 });
 test('lowercase ticker is echoed while actual pair keys and financial transactions are uppercase', async () => {
 	const app = await loadWire();
@@ -50,7 +48,6 @@ test('lowercase ticker is echoed while actual pair keys and financial transactio
 	await consumer.next();
 	const timer = await consumer.subscribe({ channel: 'arbitrage', ticker: 'btc-usdt' });
 	await app.feed();
-	app.planSave('Arbitrage');
 	const response = consumer.next();
 	await app.clock.run(timer);
 	expect(normaliseDates(await response)).toEqual({ ...arbitrage, ticker: 'btc-usdt' });
@@ -110,11 +107,7 @@ test('Markets without ticker works on wire and disconnect clears its interval be
 	await closed;
 	expect(app.clock.intervals.has(timer)).toBe(false);
 });
-test.each([
-	{ channel: 'arbitrage', ticker: 'BTC-USDT' },
-	{ channel: 'bestArbitrage', ticker: 'ALL' },
-	{ channel: 'Markets' },
-])(
+test.each([{ channel: 'arbitrage', ticker: 'BTC-USDT' }, { channel: 'Markets' }])(
 	'duplicate native %j subscriptions keep one timer and preserve shared exchanges',
 	async request => {
 		const app = await loadWire();
@@ -136,109 +129,53 @@ test.each([
 		);
 	}
 );
-test('best per quote uses real services and save triggers through native serialization', async () => {
+test('empty arbitrage frames preserve the native subscription and later data resumes', async () => {
 	const app = await loadWire();
 	const consumer = await app.open();
 	await consumer.next();
-	const timer = await consumer.subscribe({ channel: 'bestArbitrage', ticker: 'all' });
-	await app.feed();
-	app.planSave('Arbitrage');
-	app.planSave('Arbitrage');
-	const response = consumer.next();
-	await app.clock.run(timer);
-	const frame = await response;
-	expect([frame.channel, frame.ticker]).toEqual(['bestArbitrage', 'ALL']);
-	expect(
-		frame.bestArbitrages.arbitragesData.map(record => [
-			record.arbitrage.transactions[0].pair,
-			record.arbitrage.profitPerUnit,
-			record.arbitrage.profitPercentage,
-		])
-	).toEqual([
-		['BTC-USDT', 45, 56.25],
-		['ETH-USD', 30, 60],
-	]);
-});
-test('empty best frames preserve the native subscription and later data resumes', async () => {
-	const app = await loadWire();
-	const consumer = await app.open();
-	await consumer.next();
-	const timer = await consumer.subscribe({ channel: 'bestArbitrage', ticker: 'ALL' });
+	const timer = await consumer.subscribe({ channel: 'arbitrage', ticker: 'BTC-USDT' });
 	const empty = consumer.next();
 	await app.clock.run(timer);
 	expect(await empty).toEqual({
-		channel: 'bestArbitrage',
-		ticker: 'ALL',
-		bestArbitrages: { arbitragesData: [] },
-		message: 'No arbitrage available for: ALL',
+		channel: 'arbitrage',
+		ticker: 'BTC-USDT',
+		marketPrices: { 'BTC-USDT': [] },
+		arbitrages: null,
+		message: 'No arbitrage available for: BTC-USDT',
 	});
 	expect(app.saved).toEqual([]);
 	expect(app.clock.intervals.has(timer)).toBe(true);
 	await app.feed();
-	app.planSave('Arbitrage');
-	app.planSave('Arbitrage');
 	const resumed = consumer.next();
 	await app.clock.run(timer);
-	expect((await resumed).bestArbitrages.arbitragesData).toHaveLength(2);
+	expect(normaliseDates(await resumed)).toEqual(arbitrage);
 	expect(app.clock.intervals.has(timer)).toBe(true);
-	expect(app.saved).toHaveLength(2);
+	expect(app.saved).toEqual([]);
 });
 test('errors drop stale opportunities until fresh quotes recover on the same subscription', async () => {
 	const app = await loadWire();
 	const consumer = await app.open();
 	await consumer.next();
-	const timer = await consumer.subscribe({ channel: 'bestArbitrage', ticker: 'ALL' });
+	const timer = await consumer.subscribe({ channel: 'arbitrage', ticker: 'BTC-USDT' });
 	const sockets = [];
 	app.transport.clients.forEach(client => client.once('connect', socket => sockets.push(socket)));
 	await app.feed();
 	sockets.forEach(socket => socket.emit('error', new Error('controlled quote failure')));
 	const empty = consumer.next();
 	await app.clock.run(timer);
-	expect((await empty).bestArbitrages.arbitragesData).toEqual([]);
-	expect(app.saved).toHaveLength(0);
+	expect((await empty).arbitrages).toBeNull();
 	expect(app.clock.intervals.has(timer)).toBe(true);
 	await deliver(sockets[0], { symbol: 'BTC-USDT', price: 80, bid: 79, ask: 80 });
 	await deliver(sockets[1], { symbol: 'BTC-USDT', price: 100, bid: 100, ask: 100 });
-	app.planSave('Arbitrage');
 	const recovered = consumer.next();
 	await app.clock.run(timer);
-	const rows = (await recovered).bestArbitrages.arbitragesData;
+	const frame = await recovered;
+	expect(frame.arbitrages).not.toBeNull();
+	const rows = Object.values(frame.arbitrages['BTC-USDT']);
 	expect(rows).toHaveLength(1);
-	expect(rows[0].arbitrage.transactions[0].pair).toBe('BTC-USDT');
-	expect(app.saved).toHaveLength(1);
+	expect(rows[0].transactions[0].pair).toBe('BTC-USDT');
+	expect(app.saved).toEqual([]);
 });
-
-test.each(['query', 'insert'])(
-	'best-arbitrage %s failures reach the handler catch and cancel only its browser timer',
-	async stage => {
-		const app = await loadWire();
-		const consumer = await app.open();
-		await consumer.next();
-		const timer = await consumer.subscribe({ channel: 'bestArbitrage', ticker: 'ALL' });
-		await app.feed();
-		const failure = new Error(`controlled best-arbitrage ${stage} failure`);
-		if (stage === 'query') {
-			app.historySort.mockImplementation(() => ({ limit: () => Promise.reject(failure) }));
-		} else {
-			app.planSave('Arbitrage', { error: failure });
-			app.planSave('Arbitrage', { error: failure });
-		}
-		await expect(app.clock.run(timer)).resolves.toBeUndefined();
-		expect(app.clock.intervals.has(timer)).toBe(false);
-		expect(jest.spyOn(console, 'log')).toHaveBeenCalledWith(
-			`error in setInterval bestArbitrage: Error: controlled best-arbitrage ${stage} failure`
-		);
-		expect(consumer.socket.connected).toBe(true);
-		expect(app.saved).toHaveLength(stage === 'query' ? 0 : 2);
-		expect(app.transport.clients.every(client => client.abort.mock.calls.length === 0)).toBe(
-			true
-		);
-		const replacement = await consumer.subscribe({ channel: 'Markets' });
-		const response = consumer.next();
-		await app.clock.run(replacement);
-		expect(await response).toMatchObject({ channel: 'markets' });
-	}
-);
 test('channel replacement and independent native clients preserve exact per-client intervals', async () => {
 	const app = await loadWire();
 	const first = await app.open();
@@ -258,7 +195,6 @@ test('channel replacement and independent native clients preserve exact per-clie
 	expect([...app.clock.intervals.keys()]).toEqual([two]);
 	expect(second.socket.connected).toBe(true);
 	await app.feed();
-	app.planSave('Arbitrage');
 	const response = second.next();
 	await app.clock.run(two);
 	expect(await response).toMatchObject({ channel: 'arbitrage', ticker: 'ETH-USD' });

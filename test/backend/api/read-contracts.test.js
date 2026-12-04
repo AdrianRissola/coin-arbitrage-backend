@@ -1,6 +1,5 @@
 const { loadHttpApp } = require('../support/http-app.cjs');
 const tickers = require('../../fixtures/contracts/v1/available-tickers.json');
-const history = require('../../fixtures/contracts/v1/historical-arbitrages.json');
 
 const base = '/coin-arbitrage/crypto';
 let context;
@@ -34,28 +33,6 @@ test('empty public manager data returns empty collections rather than error enve
 	expect((await context.api.get(`${base}/markets`).expect(200)).body).toEqual([]);
 	expect((await context.api.get(`${base}/available-tickers`).expect(200)).body).toEqual([]);
 });
-
-test.each([
-	['?tickers[]=BTC-USDT', ['BTC-USDT']],
-	['?tickers[]=BTC-USDT&tickers[]=ETH-USDT', ['BTC-USDT', 'ETH-USDT']],
-	['?tickers=BTC-USDT&tickers=ETH-USDT', ['BTC-USDT', 'ETH-USDT']],
-	['?tickers=BTC-USDT', 'BTC-USDT'],
-	['', undefined],
-	['?tickers=', ''],
-	['?tickers[name]=BTC-USDT', { name: 'BTC-USDT' }],
-])(
-	'GET history %s carries actual Express query shape to real service/model boundary',
-	async (query, value) => {
-		const response = await context.api.get(`${base}/historical-arbitrages${query}`).expect(200);
-		expect(response.type).toBe('application/json');
-		expect(response.body).toEqual(history);
-		expect(context.Arbitrage.find).toHaveBeenCalledWith({
-			'transactions.0.pair': { $in: value },
-			priceBasis: 'bidAsk',
-		});
-		expect(context.historySort).toHaveBeenCalledWith({ date: -1 });
-	}
-);
 
 test.each([
 	['http://test-client.invalid', 'http://test-client.invalid'],

@@ -160,7 +160,7 @@ test.each(['all', 'ALL', 'aLl'])(
 	'ticker %s expands real manager names before opening feeds',
 	async ticker => {
 		const { socket } = accept();
-		await deliver(socket, { channel: 'bestArbitrage', ticker });
+		await deliver(socket, { channel: 'arbitrage', ticker });
 		expect(client.openAndSend).toHaveBeenCalledWith({ tickers: ['BTC-USDT', 'ETH-USD'] });
 	}
 );
@@ -175,7 +175,7 @@ test('frontend capital Markets with no ticker is a valid subscription', async ()
 		markets: { connectedMarkets: ['alpha.invalid'], disconnectedMarkets: [] },
 	});
 });
-test.each(['markets', 'Arbitrage', 'bestarbitrage', 'unknown'])(
+test.each(['markets', 'Arbitrage', 'bestArbitrage', 'bestarbitrage', 'unknown'])(
 	'case-sensitive/unknown channel %s opens feeds but creates no update interval',
 	async channel => {
 		const { socket } = accept();
@@ -257,21 +257,20 @@ test('different subscriptions clear known interval fields before installing the 
 	expect(clock.intervals.has(previous)).toBe(false);
 	expect(clock.intervals.size).toBe(1);
 });
-test.each([
-	{ channel: 'arbitrage', ticker: 'BTC-USDT' },
-	{ channel: 'bestArbitrage', ticker: 'ALL' },
-	{ channel: 'Markets' },
-])('identical subscriptions %j keep one interval and disconnect clears it', async request => {
-	const { socket } = accept();
-	await deliver(socket, request);
-	const [first] = clock.intervals.keys();
-	await deliver(socket, request);
-	expect(clock.intervals.has(first)).toBe(false);
-	expect(clock.intervals.size).toBe(1);
-	socket.close();
-	expect(clock.intervals.size).toBe(0);
-	expect(client.close).not.toHaveBeenCalled();
-});
+test.each([{ channel: 'arbitrage', ticker: 'BTC-USDT' }, { channel: 'Markets' }])(
+	'identical subscriptions %j keep one interval and disconnect clears it',
+	async request => {
+		const { socket } = accept();
+		await deliver(socket, request);
+		const [first] = clock.intervals.keys();
+		await deliver(socket, request);
+		expect(clock.intervals.has(first)).toBe(false);
+		expect(clock.intervals.size).toBe(1);
+		socket.close();
+		expect(clock.intervals.size).toBe(0);
+		expect(client.close).not.toHaveBeenCalled();
+	}
+);
 test('independent browsers changing channels do not clear each other intervals', async () => {
 	const first = accept().socket;
 	const second = accept().socket;
@@ -289,21 +288,20 @@ test('arbitrage failures are caught and cancel the current interval', async () =
 	await clock.run(socket.arbitrageIntervalId);
 	expect(clock.intervals.size).toBe(0);
 });
-test.each([
-	{ channel: 'arbitrage', ticker: 'BTC-USDT' },
-	{ channel: 'bestArbitrage', ticker: 'ALL' },
-	{ channel: 'Markets' },
-])('a closed connection skips %j work and cancels its interval', async request => {
-	const { socket } = accept();
-	await deliver(socket, request);
-	const [timer] = clock.intervals.keys();
-	socket.connected = false;
-	await clock.run(timer);
-	expect(clock.intervals.size).toBe(0);
-	expect(socket.sendUTF).toHaveBeenCalledTimes(1);
-	expect(service.getArbitrageChannelInfo).not.toHaveBeenCalled();
-	expect(service.getMarketsChannelInfo).not.toHaveBeenCalled();
-});
+test.each([{ channel: 'arbitrage', ticker: 'BTC-USDT' }, { channel: 'Markets' }])(
+	'a closed connection skips %j work and cancels its interval',
+	async request => {
+		const { socket } = accept();
+		await deliver(socket, request);
+		const [timer] = clock.intervals.keys();
+		socket.connected = false;
+		await clock.run(timer);
+		expect(clock.intervals.size).toBe(0);
+		expect(socket.sendUTF).toHaveBeenCalledTimes(1);
+		expect(service.getArbitrageChannelInfo).not.toHaveBeenCalled();
+		expect(service.getMarketsChannelInfo).not.toHaveBeenCalled();
+	}
+);
 test('disconnect clears every per-connection interval field', () => {
 	const { socket } = accept();
 	['arbitrageIntervalId', 'priceIntervalId', 'historicalIntervalId', 'marketsIntervalId'].forEach(
@@ -323,30 +321,27 @@ test('Markets callback failure cancels its interval without an unhandled rejecti
 	expect(clock.intervals.size).toBe(0);
 	expect(socket.sendUTF).toHaveBeenCalledTimes(1);
 });
-test.each([
-	{ channel: 'arbitrage', ticker: 'BTC-USDT' },
-	{ channel: 'bestArbitrage', ticker: 'ALL' },
-	{ channel: 'Markets' },
-])('disconnect during pending %j work prevents a late send', async request => {
-	const gate = deferred();
-	service.getArbitrageChannelInfo.mockReturnValue(gate.promise);
-	service.getMarketsChannelInfo.mockReturnValue(gate.promise);
-	const { socket } = accept();
-	await deliver(socket, request);
-	const pending = clock.run([...clock.intervals.keys()][0]);
-	socket.close();
-	gate.resolve({});
-	await pending;
-	expect(clock.intervals.size).toBe(0);
-	expect(socket.sendUTF).toHaveBeenCalledTimes(1);
-	expect(client.close).not.toHaveBeenCalled();
-});
+test.each([{ channel: 'arbitrage', ticker: 'BTC-USDT' }, { channel: 'Markets' }])(
+	'disconnect during pending %j work prevents a late send',
+	async request => {
+		const gate = deferred();
+		service.getArbitrageChannelInfo.mockReturnValue(gate.promise);
+		service.getMarketsChannelInfo.mockReturnValue(gate.promise);
+		const { socket } = accept();
+		await deliver(socket, request);
+		const pending = clock.run([...clock.intervals.keys()][0]);
+		socket.close();
+		gate.resolve({});
+		await pending;
+		expect(clock.intervals.size).toBe(0);
+		expect(socket.sendUTF).toHaveBeenCalledTimes(1);
+		expect(client.close).not.toHaveBeenCalled();
+	}
+);
 test.each(
-	[
-		{ channel: 'arbitrage', ticker: 'BTC-USDT' },
-		{ channel: 'bestArbitrage', ticker: 'ALL' },
-		{ channel: 'Markets' },
-	].flatMap(request => [false, true].map(reject => [request, reject]))
+	[{ channel: 'arbitrage', ticker: 'BTC-USDT' }, { channel: 'Markets' }].flatMap(request =>
+		[false, true].map(reject => [request, reject])
+	)
 )(
 	'replacing pending %j work (reject=%s) preserves the new timer and sends no stale frame',
 	async (request, reject) => {

@@ -1,7 +1,6 @@
 const arbitrageService = require('../service/arbitrageService');
 const candidateService = require('../service/candidateService');
 const marketService = require('../service/marketService');
-const Arbitrage = require('../model/Arbitrage');
 const errorHelper = require('../errorHelper');
 
 const validateArbitrageRequest = (request, next) => {
@@ -34,10 +33,35 @@ exports.getArbitrages = async (request, response, next) => {
 	}
 };
 
-exports.getAllHistoricalArbitrages = async (request, response) => {
-	const { tickers } = request.query;
-	const result = await arbitrageService.getByTickerOrderByDateDesc(tickers);
-	response.json(result);
+exports.getRouteStats = async (request, response, next) => {
+	const { ticker, buyMarket, sellMarket, window } = request.query;
+	const windowHours = window === undefined ? 72 : Number(window);
+	let error;
+	if (typeof ticker !== 'string' || !ticker.trim()) error = 'ticker is mandatory';
+	else if (typeof buyMarket !== 'string' || !buyMarket.trim())
+		error = 'buyMarket is mandatory';
+	else if (typeof sellMarket !== 'string' || !sellMarket.trim())
+		error = 'sellMarket is mandatory';
+	else if (buyMarket === sellMarket) error = 'buyMarket and sellMarket must differ';
+	else if (!Number.isInteger(windowHours) || windowHours < 1 || windowHours > 336)
+		error = 'window must be an integer between 1 and 336 hours';
+	if (error) {
+		next(errorHelper.errors.BAD_REQUEST(error));
+		return;
+	}
+	try {
+		response.json(
+			await candidateService.getRouteStats({
+				ticker: ticker.trim().toUpperCase(),
+				buyMarket: buyMarket.trim(),
+				sellMarket: sellMarket.trim(),
+				windowHours,
+			})
+		);
+	} catch (err) {
+		console.error(err);
+		next(err);
+	}
 };
 
 exports.getArbitrageCandidates = async (request, response, next) => {
@@ -87,22 +111,4 @@ exports.getArbitrageCandidates = async (request, response, next) => {
 	}
 };
 
-exports.saveArbitrage = (request, response, next) => {
-	if (!request.body) {
-		return response.status(400).json({
-			error: 'invalid request',
-		});
-	}
-	const arbitrage = new Arbitrage(request.body);
-	return arbitrage
-		.save()
-		.then(result => {
-			console.log('arbitrage saved:', result._id);
-			// loadMarketsFromDB()
-			response.json(result);
-		})
-		.catch(err => {
-			console.error(err);
-			next(err);
-		});
-};
+
