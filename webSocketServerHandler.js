@@ -59,6 +59,7 @@ const clearIntervals = connection => {
 let id = 0;
 const connectionIdToSubscription = {};
 const openConnections = new Set();
+exports.originIsAllowed = originIsAllowed;
 exports.getClientCount = () => openConnections.size;
 exports.getClientQueuedBytes = () => {
 	let total = 0;

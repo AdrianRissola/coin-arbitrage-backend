@@ -1,4 +1,4 @@
-const { once } = require('node:events');
+const { once, EventEmitter } = require('node:events');
 const { loadHttpApp } = require('./http-app.cjs');
 const {
 	captureTimers,
@@ -8,7 +8,25 @@ const {
 	exchangeTransport,
 } = require('./ws-runtime.cjs');
 
-const { server: WebSocketServer, client: WebSocketClient } = jest.requireActual('websocket');
+const WebSocket = jest.requireActual('ws');
+const { attachWebSocketServer } = jest.requireActual('../../../wsServerAdapter');
+
+const adaptClientSocket = ws => {
+	const socket = new EventEmitter();
+	socket.ws = ws;
+	socket.connected = true;
+	socket.sendUTF = value => ws.send(value);
+	socket.sendBytes = value => ws.send(value);
+	socket.close = () => ws.close();
+	ws.on('message', data => {
+		socket.emit('message', { type: 'utf8', utf8Data: data.toString() });
+	});
+	ws.on('close', () => {
+		socket.connected = false;
+		socket.emit('close');
+	});
+	return socket;
+};
 
 const loadWire = async () => {
 	const transport = exchangeTransport();
@@ -48,20 +66,24 @@ const loadWire = async () => {
 	});
 	app.manager.setAvailableTickers([{ name: 'BTC-USDT' }, { name: 'ETH-USD' }]);
 	clock = captureTimers({ includeTimeouts: false });
-	server = new WebSocketServer({
-		httpServer: app.server,
-		autoAcceptConnections: false,
-		keepalive: false,
-	});
-	server.on('request', request => app.handler.onRequest(server, request));
+	const attached = attachWebSocketServer(app.server, app.handler);
+	server = {
+		wsServer: attached.wsServer,
+		connections: attached.connections,
+		shutDown: () => attached.wsServer.close(),
+	};
 	const address = app.server.address();
 	const open = async (origin = 'http://localhost:3000') => {
-		const client = new WebSocketClient();
-		const consumer = { client, frames: [], waiting: [] };
+		const client = new WebSocket(`ws://127.0.0.1:${address.port}/`, {
+			headers: { origin },
+			perMessageDeflate: true,
+		});
+		const consumer = { client: { abort: () => client.terminate() }, frames: [], waiting: [] };
 		consumers.push(consumer);
 		const connected = new Promise((resolve, reject) => {
-			client.once('connectFailed', reject);
-			client.once('connect', socket => {
+			client.once('error', reject);
+			client.once('open', () => {
+				const socket = adaptClientSocket(client);
 				consumer.socket = socket;
 				socket.on('message', message => {
 					const frame = JSON.parse(message.utf8Data);
@@ -71,7 +93,6 @@ const loadWire = async () => {
 				resolve(socket);
 			});
 		});
-		client.connect(`ws://127.0.0.1:${address.port}/`, null, origin);
 		await connected;
 		return {
 			...consumer,
