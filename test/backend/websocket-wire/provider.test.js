@@ -25,6 +25,12 @@ test('native HTTP upgrade executes real origin acceptance and shared welcome byt
 	expect(await consumer.next()).toEqual(welcome);
 	expect(app.server.connections).toHaveLength(1);
 });
+test('the wire negotiates permessage-deflate with consumers', async () => {
+	const app = await loadWire();
+	await app.open();
+	expect(app.server.connections).toHaveLength(1);
+	expect(app.server.connections[0].extensions).toMatch(/permessage-deflate/);
+});
 test('native disallowed origin is actually rejected with HTTP 403', async () => {
 	const app = await loadWire();
 	await expect(app.open('http://wrong-origin.invalid')).rejects.toThrow(/403/);

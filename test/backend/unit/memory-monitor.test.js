@@ -311,7 +311,9 @@ test('server supplies the ordered counters without starting a real server', () =
 	jest.doMock('../../../service/arbitrageSamplerService', () => ({
 		isEnabled: () => false,
 	}));
-	jest.doMock('websocket', () => ({ server: jest.fn(() => ({ on: jest.fn() })) }));
+	jest.doMock('../../../wsServerAdapter', () => ({
+		attachWebSocketServer: jest.fn(() => ({ wsServer: { on: jest.fn() }, connections: [] })),
+	}));
 	try {
 		jest.isolateModules(() => {
 			jest.requireActual('../../../server');
@@ -343,6 +345,6 @@ test('server supplies the ordered counters without starting a real server', () =
 		jest.dontMock('../../../service/webSocketClientService');
 		jest.dontMock('../../../memoryMonitor');
 		jest.dontMock('../../../service/arbitrageSamplerService');
-		jest.dontMock('websocket');
+		jest.dontMock('../../../wsServerAdapter');
 	}
 });
