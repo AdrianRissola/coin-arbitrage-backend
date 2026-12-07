@@ -2,6 +2,7 @@ const marketWebSocketClient = require('../marketWebSocketClient');
 const dtoConverter = require('../dtoConverter');
 const arbitrageService = require('./arbitrageService');
 const quoteService = require('./quoteService');
+const quotePolicy = require('./quotePolicy');
 
 exports.streamAllMarketPrices = async ticker => {
 	const marketTickersStream = marketWebSocketClient.getAllMarketTickerStream();
@@ -42,12 +43,17 @@ const getAllArbitrages = async filters => {
 	const allMarketTickersStream = marketWebSocketClient.getAllMarketTickerStream();
 	let arbitrages = null;
 	if (allMarketTickersStream) {
+		const { minRecordPct, maxSkewMs, maxQuoteAgeMs } = quotePolicy.parseQuotePolicy();
+		const now = Date.now();
 		arbitrages = arbitrageService.calculateArbitrages(
-			quoteService.getFreshQuotes(filters.ticker),
-			null,
+			quoteService
+				.getFreshQuotes(filters.ticker, now)
+				.filter(quote => quotePolicy.isFresh(quote, now, maxQuoteAgeMs)),
+			minRecordPct,
 			filters.top,
 			filters.formatResponse,
-			priceComparator
+			priceComparator,
+			{ maxSkewMs }
 		);
 	}
 	return arbitrages;

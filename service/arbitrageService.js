@@ -37,8 +37,17 @@ const buildLiquidity = (marketPriceI, marketPriceJ) => {
 	};
 };
 
-const buildArbitrage = (marketPriceI, marketPriceJ) => {
+const isTime = value => typeof value === 'number' && Number.isFinite(value);
+const buildSimultaneity = (marketPriceI, marketPriceJ, maxSkewMs) => {
+	if (!isTime(maxSkewMs) || !isTime(marketPriceI.timestamp) || !isTime(marketPriceJ.timestamp))
+		return null;
+	const skewMs = Math.abs(marketPriceI.timestamp - marketPriceJ.timestamp);
+	return skewMs > maxSkewMs ? { evaluable: false, skewMs } : null;
+};
+
+const buildArbitrage = (marketPriceI, marketPriceJ, { maxSkewMs } = {}) => {
 	const liquidity = buildLiquidity(marketPriceI, marketPriceJ);
+	const simultaneity = buildSimultaneity(marketPriceI, marketPriceJ, maxSkewMs);
 	return {
 		transactions: [
 			{
@@ -57,6 +66,7 @@ const buildArbitrage = (marketPriceI, marketPriceJ) => {
 		profitPerUnit: sellPrice(marketPriceJ) - buyPrice(marketPriceI),
 		profitPercentage: percentage(buyPrice(marketPriceI), sellPrice(marketPriceJ)),
 		...(liquidity && { liquidity }),
+		...simultaneity,
 		date: new Date(),
 	};
 };
@@ -68,7 +78,8 @@ const calculateArbitrages = (
 	minProfitPercentage,
 	top,
 	formatResponseCb,
-	priceComparatorCb
+	priceComparatorCb,
+	options = {}
 ) => {
 	const currentPriceComparator = priceComparatorCb || priceComparator;
 	let arbitrages = null;
@@ -90,7 +101,7 @@ const calculateArbitrages = (
 					const sellBid = sellPrice(sellMarket);
 					const profit = sellBid - buyAsk;
 					if (profit > 0 && (!best || profit > best.profitPerUnit))
-						best = buildArbitrage(buyMarket, sellMarket);
+						best = buildArbitrage(buyMarket, sellMarket, options);
 				});
 			});
 			if (best) {
@@ -108,7 +119,7 @@ const calculateArbitrages = (
 					if (
 						!minProfitPercentage || profitPercentage >= minProfitPercentage
 					)
-						arbitrages.push(buildArbitrage(buyMarket, sellMarket));
+						arbitrages.push(buildArbitrage(buyMarket, sellMarket, options));
 				});
 			});
 			arbitrages = arbitrages.sort((e1, e2) => e2.profitPerUnit - e1.profitPerUnit);

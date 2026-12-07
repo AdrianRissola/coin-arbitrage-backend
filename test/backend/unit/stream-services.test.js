@@ -145,6 +145,52 @@ test('three-price stream ordering selects the independent 45/25/20 profit litera
 	]);
 });
 
+const nowMs = Date.parse(now);
+const timed = (quoteValue, timestamp) => ({ ...quoteValue, timestamp });
+
+test('live channel marks, without hiding, an arbitrage whose quotes are not simultaneous', async () => {
+	const data = stream();
+	data.alpha.data.tickerPrices['BTC-USDT'] = timed(quote(77, 79, 80), nowMs - 3000);
+	data.beta.data.tickerPrices['BTC-USDT'] = timed(quote(130, 125, 126), nowMs);
+	client.getAllMarketTickerStream.mockReturnValue(data);
+	const result = await server.getArbitrageChannelInfo('BTC-USDT');
+	expect(result.arbitrages['BTC-USDT']['Alpha-Beta']).toEqual({
+		...expectedArbitrage,
+		evaluable: false,
+		skewMs: 3000,
+	});
+});
+
+test('live channel leaves simultaneous arbitrages unchanged, including the skew limit itself', async () => {
+	const data = stream();
+	data.alpha.data.tickerPrices['BTC-USDT'] = timed(quote(77, 79, 80), nowMs - 2000);
+	data.beta.data.tickerPrices['BTC-USDT'] = timed(quote(130, 125, 126), nowMs);
+	client.getAllMarketTickerStream.mockReturnValue(data);
+	const result = await server.getArbitrageChannelInfo('BTC-USDT');
+	expect(result.arbitrages['BTC-USDT']['Alpha-Beta']).toEqual(expectedArbitrage);
+});
+
+test('live channel drops quotes older than the sampler maximum age', async () => {
+	const data = stream();
+	data.alpha.data.tickerPrices['BTC-USDT'] = timed(quote(77, 79, 80), nowMs - 60001);
+	data.beta.data.tickerPrices['BTC-USDT'] = timed(quote(130, 125, 126), nowMs);
+	client.getAllMarketTickerStream.mockReturnValue(data);
+	const result = await server.getArbitrageChannelInfo('BTC-USDT');
+	expect(result.arbitrages).toBeNull();
+	expect(result.message).toBe('No arbitrage available for: BTC-USDT');
+});
+
+test('live channel applies the sampler spread floor, keeping a spread exactly at it', async () => {
+	const data = stream();
+	data.alpha.data.tickerPrices['BTC-USDT'] = quote(10000, 9999, 10000);
+	data.beta.data.tickerPrices['BTC-USDT'] = quote(10004, 10004, 10005);
+	client.getAllMarketTickerStream.mockReturnValue(data);
+	expect((await server.getArbitrageChannelInfo('BTC-USDT')).arbitrages['BTC-USDT']).toEqual({});
+	data.beta.data.tickerPrices['BTC-USDT'] = quote(10005, 10005, 10006);
+	const result = await server.getArbitrageChannelInfo('BTC-USDT');
+	expect(Object.keys(result.arbitrages['BTC-USDT'])).toEqual(['Alpha-Beta']);
+});
+
 test('equal Ask and Bid stream quotes produce no arbitrage', async () => {
 	const data = stream();
 	data.beta.data.tickerPrices['BTC-USDT'] = quote(80, 79, 80);

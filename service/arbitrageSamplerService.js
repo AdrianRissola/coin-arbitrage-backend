@@ -3,6 +3,7 @@ const defaultClientService = require('./webSocketClientService');
 const defaultQuotes = require('./quoteService');
 const defaultStats = require('./spreadStatsService');
 const { SpreadAggregator } = require('./spreadAggregator');
+const { numberFrom, parseQuotePolicy, isFresh } = require('./quotePolicy');
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -36,15 +37,6 @@ const DEFAULT_TICKERS = [
 	'ETH-BTC',
 ];
 
-const numberFrom = (env, name, fallback, { integer = false, min = 0 } = {}) => {
-	const raw = env[name];
-	if (raw === undefined || raw === '') return fallback;
-	const value = Number(raw);
-	if (!Number.isFinite(value) || value < min || (integer && !Number.isInteger(value)))
-		throw new Error(`${name} must be ${integer ? 'an integer' : 'a number'} >= ${min}`);
-	return value;
-};
-
 const isEnabled = (env = process.env) => env.ARBITRAGE_SAMPLER_ENABLED === 'true';
 
 const parseConfig = (env = process.env) => {
@@ -59,12 +51,7 @@ const parseConfig = (env = process.env) => {
 		intervalMs: numberFrom(env, 'SAMPLER_INTERVAL_MS', 5000, { integer: true, min: 100 }),
 		bucketMs:
 			numberFrom(env, 'SAMPLER_BUCKET_MINUTES', 15, { integer: true, min: 1 }) * 60 * 1000,
-		minRecordPct: numberFrom(env, 'SAMPLER_MIN_RECORD_PCT', 0.05, { min: 0.000001 }),
-		maxSkewMs: numberFrom(env, 'SAMPLER_MAX_SKEW_MS', 2000, { integer: true, min: 0 }),
-		maxQuoteAgeMs: numberFrom(env, 'SAMPLER_MAX_QUOTE_AGE_MS', 60000, {
-			integer: true,
-			min: 0,
-		}),
+		...parseQuotePolicy(env),
 	};
 };
 
@@ -91,12 +78,6 @@ const countDocs = snapshots =>
 		}),
 		{ coverage: 0, pairs: 0 }
 	);
-
-const isFresh = (quote, nowMs, maxQuoteAgeMs) =>
-	!maxQuoteAgeMs ||
-	typeof quote.timestamp !== 'number' ||
-	!Number.isFinite(quote.timestamp) ||
-	nowMs - quote.timestamp <= maxQuoteAgeMs;
 
 const createSampler = ({
 	env = process.env,
