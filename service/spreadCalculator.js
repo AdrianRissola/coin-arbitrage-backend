@@ -1,3 +1,5 @@
+const { isBookDriven } = require('./quotePolicy');
+
 const isPrice = price => typeof price === 'number' && Number.isFinite(price) && price > 0;
 const isTime = value => typeof value === 'number' && Number.isFinite(value);
 
@@ -11,6 +13,7 @@ const computeSpreads = (quotes, { maxSkewMs, now } = {}) => {
 			if (buy.platform === sell.platform) return;
 			const timed = isTime(buy.timestamp) && isTime(sell.timestamp);
 			const skewMs = timed ? Math.abs(buy.timestamp - sell.timestamp) : null;
+			const skewMeaningful = !isBookDriven(buy) && !isBookDriven(sell);
 			const ageMs =
 				timed && isTime(now)
 					? Math.max(0, now - Math.min(buy.timestamp, sell.timestamp))
@@ -26,7 +29,8 @@ const computeSpreads = (quotes, { maxSkewMs, now } = {}) => {
 				grossPct: (100 * (sell.bid - buy.ask)) / buy.ask,
 				skewMs,
 				ageMs,
-				evaluable: !isTime(maxSkewMs) || skewMs === null || skewMs <= maxSkewMs,
+				evaluable:
+					!isTime(maxSkewMs) || !skewMeaningful || skewMs === null || skewMs <= maxSkewMs,
 			});
 		});
 	});

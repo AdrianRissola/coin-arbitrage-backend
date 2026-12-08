@@ -34,6 +34,15 @@ test('freshness keeps untimed quotes, the exact age limit and disables with zero
 	expect(isFresh({ timestamp: 1 }, 1000, 0)).toBe(true);
 });
 
+test('book-driven quotes are always fresh and never stale: age means an unchanged book', () => {
+	const book = { timestamp: 1, semantics: 'book' };
+	expect(isFresh(book, 10_000_000, 100)).toBe(true);
+	expect(describeStaleness(book, 10_000_000, { maxQuoteAgeMs: 100 })).toBeNull();
+	expect(
+		describeStaleness({ ...book, ttlMs: 10 }, 10_000_000, { maxQuoteAgeMs: 100 })
+	).toBeNull();
+});
+
 test('staleness reports the tightest exceeded limit and nothing at the limit', () => {
 	const policy = { maxQuoteAgeMs: 60000 };
 	expect(describeStaleness({ timestamp: 0, ttlMs: 5000 }, 5000, policy)).toBeNull();

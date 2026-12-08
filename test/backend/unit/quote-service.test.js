@@ -1,10 +1,13 @@
 const client = require('../../../marketWebSocketClient');
 const { getFreshQuotes, getQuotes } = require('../../../service/quoteService');
 
-const entry = (name, stored, { connected = true, ttl } = {}) => ({
+const entry = (name, stored, { connected = true, ttl, semantics } = {}) => ({
 	connected,
 	data: {
-		market: { name, com: { api: { websocket: { quoteTtlMs: ttl } } } },
+		market: {
+			name,
+			com: { api: { websocket: { quoteTtlMs: ttl, quoteSemantics: semantics } } },
+		},
 		tickerPrices: { 'BTC-USDT': stored },
 	},
 });
@@ -82,4 +85,17 @@ test('getQuotes keeps expired quotes and exposes each exchange TTL, unlike getFr
 		'Fresh',
 		'No TTL',
 	]);
+});
+
+test('book-driven quotes never expire by TTL and expose their semantics', () => {
+	jest.spyOn(client, 'getAllMarketTickerStream').mockReturnValue({
+		book: entry('Book', { bid: 90, ask: 91, timestamp: 1 }, { ttl: 100, semantics: 'book' }),
+		trade: entry('Trade', { bid: 80, ask: 81, timestamp: 1 }, { ttl: 100 }),
+	});
+	expect(getFreshQuotes('btc-usdt', 100000).map(quote => quote.platform)).toEqual(['Book']);
+	expect(getQuotes('btc-usdt', 100000)).toEqual([
+		expect.objectContaining({ platform: 'Book', semantics: 'book', ttlMs: 100 }),
+		expect.objectContaining({ platform: 'Trade', ttlMs: 100 }),
+	]);
+	expect(getQuotes('btc-usdt', 100000)[1].semantics).toBeUndefined();
 });

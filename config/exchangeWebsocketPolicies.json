@@ -13,6 +13,7 @@
         "heartbeat": { "kind": "server-ping-auto" }
       },
       "websocket": {
+        "quoteSemantics": "book",
         "pathToTicker": ["data", "s"],
         "pathToBidPrice": ["data", "b"],
         "pathToAskPrice": ["data", "a"],
@@ -85,6 +86,7 @@
         "heartbeat": { "kind": "server", "notes": "v2 pushes channel:heartbeat ~1/s; client {method:ping} optional" }
       },
       "websocket": {
+        "quoteSemantics": "book",
         "url": "wss://${host}/v2",
         "tickerRequest": "{\"method\":\"subscribe\",\"params\":{\"channel\":\"ticker\",\"symbol\":[\"${ticker}\"],\"event_trigger\":\"bbo\"}}",
         "tickerPattern": {
@@ -383,6 +385,7 @@
         "notes": "Singapore endpoint chosen for an Argentina-based operator (no Argentina region is listed); change host and tickers together to switch region."
       },
       "websocket": {
+        "quoteSemantics": "book",
         "host": "sg-api.upbit.com",
         "url": "wss://${host}/websocket/v1",
         "tickers": ["BTC-USDT", "ETH-USDT", "XRP-USDT", "SOL-USDT"],
