@@ -1,4 +1,5 @@
 const logHelper = require('../logHelper');
+const { describeStaleness } = require('./quotePolicy');
 
 const isValidQuotePrice = price => typeof price === 'number' && Number.isFinite(price) && price > 0;
 const isValidSize = size => typeof size === 'number' && Number.isFinite(size) && size > 0;
@@ -37,8 +38,28 @@ const buildLiquidity = (marketPriceI, marketPriceJ) => {
 	};
 };
 
-const buildArbitrage = (marketPriceI, marketPriceJ) => {
+const isTime = value => typeof value === 'number' && Number.isFinite(value);
+const buildSamplerReasons = (marketPriceI, marketPriceJ, profitPercentage, options) => {
+	const { now, maxSkewMs, minRecordPct } = options;
+	const reasons = [marketPriceI, marketPriceJ].reduce((found, marketPrice) => {
+		const staleness = describeStaleness(marketPrice, now, options);
+		return staleness
+			? [...found, { type: 'stale', market: marketPrice.platform, ...staleness }]
+			: found;
+	}, []);
+	if (isTime(maxSkewMs) && isTime(marketPriceI.timestamp) && isTime(marketPriceJ.timestamp)) {
+		const skewMs = Math.abs(marketPriceI.timestamp - marketPriceJ.timestamp);
+		if (skewMs > maxSkewMs) reasons.push({ type: 'skew', skewMs, limitMs: maxSkewMs });
+	}
+	if (isTime(minRecordPct) && profitPercentage < minRecordPct)
+		reasons.push({ type: 'belowFloor', pct: profitPercentage, floorPct: minRecordPct });
+	return reasons;
+};
+
+const buildArbitrage = (marketPriceI, marketPriceJ, options = {}) => {
 	const liquidity = buildLiquidity(marketPriceI, marketPriceJ);
+	const profitPercentage = percentage(buyPrice(marketPriceI), sellPrice(marketPriceJ));
+	const reasons = buildSamplerReasons(marketPriceI, marketPriceJ, profitPercentage, options);
 	return {
 		transactions: [
 			{
@@ -55,8 +76,9 @@ const buildArbitrage = (marketPriceI, marketPriceJ) => {
 			},
 		],
 		profitPerUnit: sellPrice(marketPriceJ) - buyPrice(marketPriceI),
-		profitPercentage: percentage(buyPrice(marketPriceI), sellPrice(marketPriceJ)),
+		profitPercentage,
 		...(liquidity && { liquidity }),
+		...(reasons.length && { sampler: { recorded: false, reasons } }),
 		date: new Date(),
 	};
 };
@@ -68,7 +90,8 @@ const calculateArbitrages = (
 	minProfitPercentage,
 	top,
 	formatResponseCb,
-	priceComparatorCb
+	priceComparatorCb,
+	options = {}
 ) => {
 	const currentPriceComparator = priceComparatorCb || priceComparator;
 	let arbitrages = null;
@@ -90,7 +113,7 @@ const calculateArbitrages = (
 					const sellBid = sellPrice(sellMarket);
 					const profit = sellBid - buyAsk;
 					if (profit > 0 && (!best || profit > best.profitPerUnit))
-						best = buildArbitrage(buyMarket, sellMarket);
+						best = buildArbitrage(buyMarket, sellMarket, options);
 				});
 			});
 			if (best) {
@@ -108,10 +131,14 @@ const calculateArbitrages = (
 					if (
 						!minProfitPercentage || profitPercentage >= minProfitPercentage
 					)
-						arbitrages.push(buildArbitrage(buyMarket, sellMarket));
+						arbitrages.push(buildArbitrage(buyMarket, sellMarket, options));
 				});
 			});
-			arbitrages = arbitrages.sort((e1, e2) => e2.profitPerUnit - e1.profitPerUnit);
+			arbitrages = arbitrages.sort(
+				(e1, e2) =>
+					Number(Boolean(e1.sampler)) - Number(Boolean(e2.sampler)) ||
+					e2.profitPerUnit - e1.profitPerUnit
+			);
 		}
 		if (top > 1) arbitrages = arbitrages.slice(0, top);
 	}
