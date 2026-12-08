@@ -77,25 +77,42 @@
     },
     "Kraken": {
       "sources": [
-        "https://docs.kraken.com/exchange/guides/websockets/introduction",
-        "https://support.kraken.com/articles/360044504011-websocket-api-v1-unexpected-disconnections-from-market-data-feeds"
+        "https://docs.kraken.com/api/docs/websocket-v2/ticker",
+        "https://docs.kraken.com/api/docs/guides/spot_ws_migration/"
       ],
       "documented": {
         "connectionAttempts": { "count": 150, "windowSeconds": 600 },
-        "heartbeat": { "kind": "client", "everySecondsAtMost": 60 }
+        "heartbeat": { "kind": "server", "notes": "v2 pushes channel:heartbeat ~1/s; client {method:ping} optional" }
       },
       "websocket": {
+        "url": "wss://${host}/v2",
+        "tickerRequest": "{\"method\":\"subscribe\",\"params\":{\"channel\":\"ticker\",\"symbol\":[\"${ticker}\"],\"event_trigger\":\"bbo\"}}",
+        "tickerPattern": {
+          "baseCurrencyCaseFunction": "toUpperCase",
+          "quoteCurrencyCaseFunction": "toUpperCase",
+          "separator": "/",
+          "currencies": []
+        },
+        "pathToTicker": ["data", 0, "symbol"],
+        "pathToTickerAlternates": [],
+        "pathToBidPrice": ["data", 0, "bid"],
+        "pathToAskPrice": ["data", 0, "ask"],
+        "pathToBidSize": ["data", 0, "bid_qty"],
+        "pathToAskSize": ["data", 0, "ask_qty"],
+        "pathToPrice": ["data", 0, "last"],
+        "pathToTimestamp": [],
+        "pathToSubscriptionId": [],
         "policy": {
           "maxMessagesPerSecond": 3,
           "minConnectIntervalMs": 5000,
           "subscribe": {
             "mode": "batch",
             "item": "\"${ticker}\"",
-            "batchRequest": "{\"event\":\"subscribe\",\"pair\":[${items}],\"subscription\":{\"name\":\"ticker\"}}",
+            "batchRequest": "{\"method\":\"subscribe\",\"params\":{\"channel\":\"ticker\",\"symbol\":[${items}],\"event_trigger\":\"bbo\"}}",
             "maxItemsPerRequest": 20
           },
           "heartbeat": {
-            "message": "{\"event\":\"ping\"}",
+            "message": "{\"method\":\"ping\"}",
             "intervalSeconds": 30,
             "onlyWhenIdle": true
           }
