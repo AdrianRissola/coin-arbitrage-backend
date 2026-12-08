@@ -1,0 +1,132 @@
+const isNumber = value => typeof value === 'number' && Number.isFinite(value);
+
+const bisect = (prices, price, descending) => {
+	let lo = 0;
+	let hi = prices.length;
+	while (lo < hi) {
+		const mid = Math.floor((lo + hi) / 2);
+		if (descending ? prices[mid] > price : prices[mid] < price) lo = mid + 1;
+		else hi = mid;
+	}
+	return lo;
+};
+
+const createBookSide = descending => {
+	const prices = [];
+	const sizes = new Map();
+	const set = (price, size) => {
+		if (!isNumber(price) || !isNumber(size)) return;
+		if (size <= 0) {
+			const index = bisect(prices, price, descending);
+			if (index < prices.length && prices[index] === price) {
+				prices.splice(index, 1);
+				sizes.delete(price);
+			}
+			return;
+		}
+		if (!sizes.has(price)) {
+			prices.splice(bisect(prices, price, descending), 0, price);
+		}
+		sizes.set(price, size);
+	};
+	const best = () => (prices.length ? { price: prices[0], size: sizes.get(prices[0]) } : null);
+	return { set, best };
+};
+
+class LocalOrderBook {
+	constructor() {
+		this.bids = createBookSide(true);
+		this.asks = createBookSide(false);
+	}
+
+	loadSnapshot(bids = [], asks = []) {
+		this.bids = createBookSide(true);
+		this.asks = createBookSide(false);
+		bids.forEach(([price, size]) => this.bids.set(Number(price), Number(size)));
+		asks.forEach(([price, size]) => this.asks.set(Number(price), Number(size)));
+	}
+
+	applyChange(side, price, size) {
+		const bookSide = side === 'bid' ? this.bids : this.asks;
+		bookSide.set(price, size);
+	}
+
+	bestBid() {
+		return this.bids.best();
+	}
+
+	bestAsk() {
+		return this.asks.best();
+	}
+}
+
+const decoders = {
+	'coinbase-l2': message => {
+		if (
+			message?.type === 'snapshot' &&
+			Array.isArray(message.bids) &&
+			Array.isArray(message.asks)
+		)
+			return { kind: 'snapshot', bids: message.bids, asks: message.asks };
+		if (message?.type === 'l2update' && Array.isArray(message.changes))
+			return {
+				kind: 'changes',
+				changes: message.changes.map(([side, price, size]) => ({
+					side: side === 'buy' ? 'bid' : 'ask',
+					price: Number(price),
+					size: Number(size),
+				})),
+			};
+		return null;
+	},
+};
+
+const MAX_PENDING_CHANGES = 500;
+
+const booksOf = shard => {
+	if (!shard.books) shard.books = new Map(); // eslint-disable-line no-param-reassign
+	return shard.books;
+};
+
+const processBookFrame = (shard, appTicker, message, feed) => {
+	const decode = decoders[feed?.decoder];
+	if (!decode) return null;
+	const frame = decode(message);
+	if (!frame) return null;
+	const books = booksOf(shard);
+	let state = books.get(appTicker);
+	if (!state) {
+		state = { book: new LocalOrderBook(), pending: [], synced: false };
+		books.set(appTicker, state);
+	}
+	if (frame.kind === 'snapshot') {
+		state.book.loadSnapshot(frame.bids, frame.asks);
+		state.synced = true;
+		state.pending.forEach(changes =>
+			changes.forEach(change =>
+				state.book.applyChange(change.side, change.price, change.size)
+			)
+		);
+		state.pending = [];
+	} else {
+		if (!state.synced) {
+			if (state.pending.length < MAX_PENDING_CHANGES) state.pending.push(frame.changes);
+			return null;
+		}
+		frame.changes.forEach(change =>
+			state.book.applyChange(change.side, change.price, change.size)
+		);
+	}
+	const bid = state.book.bestBid();
+	const ask = state.book.bestAsk();
+	return {
+		bid: bid ? bid.price : null,
+		ask: ask ? ask.price : null,
+		...(bid && { bidSize: bid.size }),
+		...(ask && { askSize: ask.size }),
+		last: null,
+		timestamp: Date.now(),
+	};
+};
+
+module.exports = { LocalOrderBook, processBookFrame };

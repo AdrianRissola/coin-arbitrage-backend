@@ -133,6 +133,7 @@ const loadModule = () => {
 		'./service/wsSubscriptionPlanner': require('../service/wsSubscriptionPlanner'),
 		'./service/wsOutbound': require('../service/wsOutbound'),
 		'./service/wsReconnect': require('../service/wsReconnect'),
+		'./service/localOrderBook': require('../service/localOrderBook'),
 	};
 
 	const mockRequire = specifier => {

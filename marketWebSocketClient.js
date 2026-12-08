@@ -11,6 +11,7 @@ const { createTemplateContext, renderTemplate } = require('./service/wsTemplates
 const { planPayloads } = require('./service/wsSubscriptionPlanner');
 const { createOutbound, sendWsMessage } = require('./service/wsOutbound');
 const { computeReconnectDelay } = require('./service/wsReconnect');
+const { processBookFrame } = require('./service/localOrderBook');
 
 const HOST_PLACEHOLDER = '$'.concat('{host}');
 const webSocketConnections = {};
@@ -174,7 +175,12 @@ const putMessage = (connection, rawMessage, parsedMessage, market, shard) => {
 	const appTicker = getAppTicker(market, parsedMessage, shard);
 	if (!appTicker || !shard.assigned.has(appTicker)) return;
 	const host = connection.socket.servername;
-	const quote = getQuote(market, parsedMessage, appTicker);
+	const { websocket } = market.com.api;
+	const quote =
+		websocket.feed?.type === 'book'
+			? processBookFrame(shard, appTicker, parsedMessage, websocket.feed) ||
+				getQuote(market, parsedMessage, appTicker)
+			: getQuote(market, parsedMessage, appTicker);
 	const subscriptionId = getSubscriptionId(market, parsedMessage);
 
 	const { quoteTtlMs } = market.com.api.websocket;
@@ -399,6 +405,7 @@ const handleConnection = (shard, connection) => {
 	shard.context = createTemplateContext();
 	shard.sent = new Set();
 	shard.subscriptionIds = {};
+	shard.books = new Map();
 	shard.queue = { tickers: [], pendingTicker: null, pendingSent: false };
 	shard.inboundCount = 0;
 	shard.echoMissingLogged = false;

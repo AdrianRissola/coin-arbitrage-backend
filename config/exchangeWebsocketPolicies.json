@@ -41,12 +41,15 @@
         "duplicateSubscriptionsCountTowardLimit": true
       },
       "websocket": {
+        "quoteSemantics": "book",
+        "feed": { "type": "book", "decoder": "coinbase-l2" },
+        "tickerRequest": "{\"type\":\"subscribe\",\"channels\":[{\"name\":\"level2_batch\",\"product_ids\":[\"${ticker}\"]},{\"name\":\"ticker\",\"product_ids\":[\"${ticker}\"]}]}",
         "policy": {
           "maxMessagesPerSecond": 3,
           "subscribe": {
             "mode": "batch",
             "item": "\"${ticker}\"",
-            "batchRequest": "{\"type\":\"subscribe\",\"channels\":[{\"name\":\"ticker\",\"product_ids\":[${items}]}]}",
+            "batchRequest": "{\"type\":\"subscribe\",\"channels\":[{\"name\":\"level2_batch\",\"product_ids\":[${items}]},{\"name\":\"ticker\",\"product_ids\":[${items}]}]}",
             "maxItemsPerRequest": 50
           }
         }
