@@ -33,6 +33,7 @@ const load = (
 	const currencies = deferred();
 	const server = { listen: jest.fn() };
 	const wsServer = { on: jest.fn() };
+	const attachWebSocketServer = jest.fn(() => ({ wsServer, connections: [] }));
 	const exit = jest.spyOn(process, 'exit').mockImplementation(() => {});
 	const once = jest.spyOn(process, 'once').mockImplementation((signal, handler) => {
 		signals[signal] = handler;
@@ -46,12 +47,23 @@ const load = (
 	jest.doMock('../../../service/webSocketClientService', () => ({ getStatus: jest.fn() }));
 	jest.doMock('../../../memoryMonitor', () => ({ start: jest.fn() }));
 	jest.doMock('../../../index', () => ({ server }));
-	jest.doMock('websocket', () => ({ server: jest.fn(() => wsServer) }));
+	jest.doMock('../../../wsServerAdapter', () => ({ attachWebSocketServer }));
 	jest.doMock('../../../webSocketServerHandler', () => ({ onRequest: jest.fn() }));
 	jest.isolateModules(() => {
 		jest.requireActual(`../../../${entry}`);
 	});
-	return { sampler, markets, currencies, server, wsServer, signals, exit, once, errorLog };
+	return {
+		sampler,
+		markets,
+		currencies,
+		server,
+		wsServer,
+		attachWebSocketServer,
+		signals,
+		exit,
+		once,
+		errorLog,
+	};
 };
 
 test.each(['sampler', 'server'])('%s waits for both repository readiness promises', async entry => {
@@ -109,7 +121,10 @@ test('server startup failure logs without exiting or installing signal handlers'
 	expect(context.exit).not.toHaveBeenCalled();
 	expect(context.once).not.toHaveBeenCalled();
 	expect(context.server.listen).toHaveBeenCalledTimes(1);
-	expect(context.wsServer.on).toHaveBeenCalledWith('request', expect.any(Function));
+	expect(context.attachWebSocketServer).toHaveBeenCalledWith(
+		context.server,
+		expect.objectContaining({ onRequest: expect.any(Function) })
+	);
 });
 
 test('disabled in-process sampler leaves server startup unchanged', async () => {
@@ -118,7 +133,10 @@ test('disabled in-process sampler leaves server startup unchanged', async () => 
 	expect(context.sampler.start).not.toHaveBeenCalled();
 	expect(context.once).not.toHaveBeenCalled();
 	expect(context.server.listen).toHaveBeenCalledTimes(1);
-	expect(context.wsServer.on).toHaveBeenCalledWith('request', expect.any(Function));
+	expect(context.attachWebSocketServer).toHaveBeenCalledWith(
+		context.server,
+		expect.objectContaining({ onRequest: expect.any(Function) })
+	);
 });
 
 test('server does not start the sampler when its enable flag is unset', async () => {
