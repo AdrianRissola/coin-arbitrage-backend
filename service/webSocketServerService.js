@@ -43,17 +43,14 @@ const getAllArbitrages = async filters => {
 	const allMarketTickersStream = marketWebSocketClient.getAllMarketTickerStream();
 	let arbitrages = null;
 	if (allMarketTickersStream) {
-		const { minRecordPct, maxSkewMs, maxQuoteAgeMs } = quotePolicy.parseQuotePolicy();
 		const now = Date.now();
 		arbitrages = arbitrageService.calculateArbitrages(
-			quoteService
-				.getFreshQuotes(filters.ticker, now)
-				.filter(quote => quotePolicy.isFresh(quote, now, maxQuoteAgeMs)),
-			minRecordPct,
+			quoteService.getQuotes(filters.ticker, now),
+			null,
 			filters.top,
 			filters.formatResponse,
 			priceComparator,
-			{ maxSkewMs }
+			{ ...quotePolicy.parseQuotePolicy(), now }
 		);
 	}
 	return arbitrages;

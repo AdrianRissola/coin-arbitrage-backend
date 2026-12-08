@@ -1,4 +1,4 @@
-const { parseQuotePolicy, isFresh } = require('../../../service/quotePolicy');
+const { parseQuotePolicy, isFresh, describeStaleness } = require('../../../service/quotePolicy');
 
 test('defaults match the documented sampler quote policy', () => {
 	expect(parseQuotePolicy({})).toEqual({
@@ -32,4 +32,27 @@ test('freshness keeps untimed quotes, the exact age limit and disables with zero
 	expect(isFresh({ timestamp: 900 }, 1000, 100)).toBe(true);
 	expect(isFresh({ timestamp: 899 }, 1000, 100)).toBe(false);
 	expect(isFresh({ timestamp: 1 }, 1000, 0)).toBe(true);
+});
+
+test('staleness reports the tightest exceeded limit and nothing at the limit', () => {
+	const policy = { maxQuoteAgeMs: 60000 };
+	expect(describeStaleness({ timestamp: 0, ttlMs: 5000 }, 5000, policy)).toBeNull();
+	expect(describeStaleness({ timestamp: 0, ttlMs: 5000 }, 5001, policy)).toEqual({
+		ageMs: 5001,
+		limit: 'ttl',
+		limitMs: 5000,
+	});
+	expect(describeStaleness({ timestamp: 0, ttlMs: 90000 }, 61000, policy)).toEqual({
+		ageMs: 61000,
+		limit: 'maxAge',
+		limitMs: 60000,
+	});
+	expect(describeStaleness({ timestamp: 0 }, 61000, policy).limit).toBe('maxAge');
+});
+
+test('staleness is silent without usable times or limits', () => {
+	expect(describeStaleness({}, 1000, { maxQuoteAgeMs: 10 })).toBeNull();
+	expect(describeStaleness({ timestamp: 0 }, undefined, { maxQuoteAgeMs: 10 })).toBeNull();
+	expect(describeStaleness({ timestamp: 0 }, 1000, { maxQuoteAgeMs: 0 })).toBeNull();
+	expect(describeStaleness({ timestamp: 5000 }, 1000, { maxQuoteAgeMs: 10 })).toBeNull();
 });

@@ -1,5 +1,5 @@
 const client = require('../../../marketWebSocketClient');
-const { getFreshQuotes } = require('../../../service/quoteService');
+const { getFreshQuotes, getQuotes } = require('../../../service/quoteService');
 
 const entry = (name, stored, { connected = true, ttl } = {}) => ({
 	connected,
@@ -64,4 +64,22 @@ test('defaults the freshness clock to Date.now', () => {
 test.each([{}, undefined, null])('empty or missing stream %p returns no quotes', stream => {
 	jest.spyOn(client, 'getAllMarketTickerStream').mockReturnValue(stream);
 	expect(getFreshQuotes('BTC-USDT')).toEqual([]);
+});
+
+test('getQuotes keeps expired quotes and exposes each exchange TTL, unlike getFreshQuotes', () => {
+	jest.spyOn(client, 'getAllMarketTickerStream').mockReturnValue({
+		stale: entry('Stale', { bid: 90, ask: 91, timestamp: 899 }, { ttl: 100 }),
+		fresh: entry('Fresh', { bid: 80, ask: 81, timestamp: 900 }, { ttl: 100 }),
+		noTtl: entry('No TTL', { bid: 70, ask: 71, timestamp: 1 }),
+		offline: entry('Offline', { bid: 1, ask: 2, timestamp: 1 }, { connected: false }),
+	});
+	expect(getQuotes('btc-usdt', 1000).map(quote => [quote.platform, quote.ttlMs])).toEqual([
+		['Stale', 100],
+		['Fresh', 100],
+		['No TTL', undefined],
+	]);
+	expect(getFreshQuotes('btc-usdt', 1000).map(quote => quote.platform)).toEqual([
+		'Fresh',
+		'No TTL',
+	]);
 });

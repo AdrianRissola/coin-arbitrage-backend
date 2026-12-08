@@ -22,4 +22,18 @@ const isFresh = (quote, nowMs, maxQuoteAgeMs) =>
 	!Number.isFinite(quote.timestamp) ||
 	nowMs - quote.timestamp <= maxQuoteAgeMs;
 
-module.exports = { numberFrom, parseQuotePolicy, isFresh };
+const isTime = value => typeof value === 'number' && Number.isFinite(value);
+
+const describeStaleness = (quote, nowMs, { maxQuoteAgeMs } = {}) => {
+	if (!isTime(nowMs) || !isTime(quote.timestamp)) return null;
+	const ageMs = Math.max(0, nowMs - quote.timestamp);
+	const exceeded = [
+		quote.ttlMs && { limit: 'ttl', limitMs: quote.ttlMs },
+		maxQuoteAgeMs && { limit: 'maxAge', limitMs: maxQuoteAgeMs },
+	]
+		.filter(candidate => candidate && ageMs > candidate.limitMs)
+		.sort((a, b) => a.limitMs - b.limitMs)[0];
+	return exceeded ? { ageMs, ...exceeded } : null;
+};
+
+module.exports = { numberFrom, parseQuotePolicy, isFresh, describeStaleness };
