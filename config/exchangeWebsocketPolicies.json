@@ -213,6 +213,9 @@
         "connectionsPerMinute": 20
       },
       "websocket": {
+        "quoteSemantics": "book",
+        "feed": { "type": "book", "decoder": "bitfinex-p0" },
+        "tickerRequest": "{\"event\":\"subscribe\",\"channel\":\"book\",\"symbol\":\"${ticker}\",\"prec\":\"P0\",\"freq\":\"F0\",\"len\":\"25\"}",
         "policy": {
           "maxMessagesPerSecond": 3,
           "maxSubscriptionsPerConnection": 25,
