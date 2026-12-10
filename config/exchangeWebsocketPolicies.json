@@ -9,14 +9,28 @@
       "documented": {
         "messagesPerSecond": 5,
         "maxSubscriptionsPerConnection": 1024,
-        "connectionAttempts": { "count": 300, "windowSeconds": 300 },
-        "heartbeat": { "kind": "server-ping-auto" }
+        "connectionAttempts": {
+          "count": 300,
+          "windowSeconds": 300
+        },
+        "heartbeat": {
+          "kind": "server-ping-auto"
+        }
       },
       "websocket": {
         "quoteSemantics": "book",
-        "pathToTicker": ["data", "s"],
-        "pathToBidPrice": ["data", "b"],
-        "pathToAskPrice": ["data", "a"],
+        "pathToTicker": [
+          "data",
+          "s"
+        ],
+        "pathToBidPrice": [
+          "data",
+          "b"
+        ],
+        "pathToAskPrice": [
+          "data",
+          "a"
+        ],
         "policy": {
           "maxMessagesPerSecond": 2,
           "maxSubscriptionsPerConnection": 1000,
@@ -42,7 +56,10 @@
       },
       "websocket": {
         "quoteSemantics": "book",
-        "feed": { "type": "book", "decoder": "coinbase-l2" },
+        "feed": {
+          "type": "book",
+          "decoder": "coinbase-l2"
+        },
         "tickerRequest": "{\"type\":\"subscribe\",\"channels\":[{\"name\":\"level2_batch\",\"product_ids\":[\"${ticker}\"]},{\"name\":\"ticker\",\"product_ids\":[\"${ticker}\"]}]}",
         "policy": {
           "maxMessagesPerSecond": 3,
@@ -56,18 +73,44 @@
       }
     },
     "Poloniex": {
-      "sources": ["https://api-docs.poloniex.com/spot/websocket/"],
+      "sources": [
+        "https://api-docs.poloniex.com/spot/websocket/"
+      ],
       "documented": {
         "messagesPerSecond": 500,
         "connectionsPerIp": 2000,
-        "heartbeat": { "kind": "client", "everySecondsAtMost": 30 }
+        "heartbeat": {
+          "kind": "client",
+          "everySecondsAtMost": 30
+        }
       },
       "websocket": {
+        "quoteSemantics": "book",
         "pingFrequencyInSeconds": 30,
-        "pathToTicker": ["data", 0, "symbol"],
-        "pathToBidPrice": ["data", 0, "bids", 0, 0],
-        "pathToAskPrice": ["data", 0, "asks", 0, 0],
-        "pathToTimestamp": ["data", 0, "ts"],
+        "pathToTicker": [
+          "data",
+          0,
+          "symbol"
+        ],
+        "pathToBidPrice": [
+          "data",
+          0,
+          "bids",
+          0,
+          0
+        ],
+        "pathToAskPrice": [
+          "data",
+          0,
+          "asks",
+          0,
+          0
+        ],
+        "pathToTimestamp": [
+          "data",
+          0,
+          "ts"
+        ],
         "policy": {
           "maxMessagesPerSecond": 3,
           "subscribe": {
@@ -85,8 +128,14 @@
         "https://docs.kraken.com/api/docs/guides/spot_ws_migration/"
       ],
       "documented": {
-        "connectionAttempts": { "count": 150, "windowSeconds": 600 },
-        "heartbeat": { "kind": "server", "notes": "v2 pushes channel:heartbeat ~1/s; client {method:ping} optional" }
+        "connectionAttempts": {
+          "count": 150,
+          "windowSeconds": 600
+        },
+        "heartbeat": {
+          "kind": "server",
+          "notes": "v2 pushes channel:heartbeat ~1/s; client {method:ping} optional"
+        }
       },
       "websocket": {
         "quoteSemantics": "book",
@@ -98,13 +147,37 @@
           "separator": "/",
           "currencies": []
         },
-        "pathToTicker": ["data", 0, "symbol"],
+        "pathToTicker": [
+          "data",
+          0,
+          "symbol"
+        ],
         "pathToTickerAlternates": [],
-        "pathToBidPrice": ["data", 0, "bid"],
-        "pathToAskPrice": ["data", 0, "ask"],
-        "pathToBidSize": ["data", 0, "bid_qty"],
-        "pathToAskSize": ["data", 0, "ask_qty"],
-        "pathToPrice": ["data", 0, "last"],
+        "pathToBidPrice": [
+          "data",
+          0,
+          "bid"
+        ],
+        "pathToAskPrice": [
+          "data",
+          0,
+          "ask"
+        ],
+        "pathToBidSize": [
+          "data",
+          0,
+          "bid_qty"
+        ],
+        "pathToAskSize": [
+          "data",
+          0,
+          "ask_qty"
+        ],
+        "pathToPrice": [
+          "data",
+          0,
+          "last"
+        ],
         "pathToTimestamp": [],
         "pathToSubscriptionId": [],
         "policy": {
@@ -137,6 +210,7 @@
         "notes": "No numeric WebSocket message-rate limit is published; the conservative default pacing applies."
       },
       "websocket": {
+        "quoteSemantics": "book",
         "tickerTextPattern": "order_book_${ticker}",
         "policy": {
           "maxMessagesPerSecond": 3,
@@ -148,11 +222,15 @@
       }
     },
     "HitBTC": {
-      "sources": ["https://api.hitbtc.com/"],
+      "sources": [
+        "https://api.hitbtc.com/"
+      ],
       "documented": {
         "messagesPerSecond": 10,
         "connectionsPerIp": 100,
-        "heartbeat": { "kind": "server-ping-auto" }
+        "heartbeat": {
+          "kind": "server-ping-auto"
+        }
       },
       "websocket": {
         "policy": {
@@ -160,7 +238,7 @@
           "subscribe": {
             "mode": "batch",
             "item": "\"${ticker}\"",
-            "batchRequest": "{\"method\":\"subscribe\",\"ch\":\"ticker/1s\",\"params\":{\"symbols\":[${items}]},\"id\":${id}}",
+            "batchRequest": "{\"method\":\"subscribe\",\"ch\":\"orderbook/top/1000ms\",\"params\":{\"symbols\":[${items}]},\"id\":${id}}",
             "maxItemsPerRequest": 20
           }
         }
@@ -175,7 +253,10 @@
       "documented": {
         "messagesPerSecond": 100,
         "postConnectDelayMs": 1000,
-        "heartbeat": { "kind": "reply", "replyWithinSeconds": 5 },
+        "heartbeat": {
+          "kind": "reply",
+          "replyWithinSeconds": 5
+        },
         "maxSubscriptionsPerConnection": null,
         "notes": "A session subscription cap exists (error 40107) but its number is not published in the retrievable documentation; a conservative cap is used."
       },
@@ -193,10 +274,14 @@
           },
           "heartbeat": {
             "reply": {
-              "matchPath": ["method"],
+              "matchPath": [
+                "method"
+              ],
               "matchValue": "public/heartbeat",
               "template": "{\"id\":${echoId},\"method\":\"public/respond-heartbeat\"}",
-              "echoPath": ["id"]
+              "echoPath": [
+                "id"
+              ]
             }
           }
         }
@@ -214,7 +299,10 @@
       },
       "websocket": {
         "quoteSemantics": "book",
-        "feed": { "type": "book", "decoder": "bitfinex-p0" },
+        "feed": {
+          "type": "book",
+          "decoder": "bitfinex-p0"
+        },
         "tickerRequest": "{\"event\":\"subscribe\",\"channel\":\"book\",\"symbol\":\"${ticker}\",\"prec\":\"P0\",\"freq\":\"F0\",\"len\":\"25\"}",
         "policy": {
           "maxMessagesPerSecond": 3,
@@ -224,13 +312,19 @@
       }
     },
     "Okex": {
-      "sources": ["https://www.okx.com/docs-v5/en/#overview-websocket-overview"],
+      "sources": [
+        "https://www.okx.com/docs-v5/en/#overview-websocket-overview"
+      ],
       "documented": {
         "subscribeRequestsPerHour": 480,
         "connectionsPerSecond": 3,
-        "heartbeat": { "kind": "client", "everySecondsAtMost": 30 }
+        "heartbeat": {
+          "kind": "client",
+          "everySecondsAtMost": 30
+        }
       },
       "websocket": {
+        "quoteSemantics": "book",
         "policy": {
           "maxMessagesPerSecond": 3,
           "maxRequestsPerHour": 400,
@@ -256,50 +350,182 @@
       "documented": {
         "connectionsPerIp": 300,
         "requestRequiresTimeField": true,
-        "heartbeat": { "kind": "server-ping-auto" },
+        "heartbeat": {
+          "kind": "server-ping-auto"
+        },
         "messagesPerSecond": null,
         "notes": "No WebSocket subscribe rate limit is published (only order placement is limited); the conservative default pacing applies."
       },
       "websocket": {
+        "quoteSemantics": "book",
         "tickers": [
-          "DOT-USDT", "BTC-USD", "BTC-USDT", "ETH-USD", "ETH-USDT", "ETH-BTC",
-          "ADA-USDT", "LTC-USDT", "XRP-USDT", "SOL-USDT", "DOGE-USDT", "TRX-USDT",
-          "DOT-BTC", "ADA-BTC", "LTC-BTC", "XRP-BTC", "DOGE-BTC", "UNI-USDT",
-          "XLM-USDT", "XLM-BTC", "IOTA-USDT", "IOTA-BTC", "ZEC-USDT", "ADA-USDC",
-          "BTC-USDC", "DOGE-USDC", "DOT-USDC", "ETH-USDC", "LTC-USDC", "SOL-USDC",
-          "TRX-USDC", "UNI-USDC", "XRP-USDC", "UNI-USD", "BNB-BTC", "BNB-USDT",
-          "BNB-USDC", "AVAX-USDT", "AVAX-USDC", "SHIB-USDT", "SHIB-USDC", "LINK-USDT",
-          "LINK-USDC", "BCH-USDT", "BCH-USDC", "NEAR-USDT", "NEAR-USDC", "APT-USDT",
-          "APT-USDC", "ICP-USDT", "ICP-USDC", "LEO-USDT", "FIL-BTC", "FIL-USDT",
-          "FIL-USDC", "STX-USDT", "STX-USDC", "ATOM-BTC", "ATOM-USDT", "ATOM-USDC",
-          "PEPE-USDT", "PEPE-USDC", "PEPE-USD", "ALGO-USDT", "ALGO-USDC", "SUI-USDT",
-          "SUI-USDC", "SUI-USD", "TIA-USDT", "TIA-USDC"
+          "AAVE-ETH",
+          "AAVE-USDT",
+          "ADA-BTC",
+          "ADA-USDC",
+          "ADA-USDT",
+          "ALGO-USDC",
+          "ALGO-USDT",
+          "APT-USDC",
+          "APT-USDT",
+          "ARB-USDC",
+          "ARB-USDT",
+          "ATOM-BTC",
+          "ATOM-USDC",
+          "ATOM-USDT",
+          "AVAX-ETH",
+          "AVAX-USDC",
+          "AVAX-USDT",
+          "BCH-USDC",
+          "BCH-USDT",
+          "BNB-BTC",
+          "BNB-USDC",
+          "BNB-USDT",
+          "BTC-USD",
+          "BTC-USDC",
+          "BTC-USDT",
+          "CELO-USDT",
+          "CHZ-USDT",
+          "CRV-BTC",
+          "CRV-ETH",
+          "CRV-USD",
+          "CRV-USDC",
+          "CRV-USDT",
+          "DASH-USDT",
+          "DOGE-BTC",
+          "DOGE-USDC",
+          "DOGE-USDT",
+          "DOT-BTC",
+          "DOT-USDC",
+          "DOT-USDT",
+          "ENA-USDC",
+          "ENA-USDT",
+          "ETC-ETH",
+          "ETC-USDT",
+          "ETH-BTC",
+          "ETH-USD",
+          "ETH-USDC",
+          "ETH-USDT",
+          "FIL-BTC",
+          "FIL-ETH",
+          "FIL-USDC",
+          "FIL-USDT",
+          "GOMINING-USDT",
+          "GUN-USDT",
+          "HYPE-USDT",
+          "ICP-ETH",
+          "ICP-USDC",
+          "ICP-USDT",
+          "IOTA-BTC",
+          "IOTA-USDT",
+          "KAIA-USDT",
+          "LEO-USDT",
+          "LINK-ETH",
+          "LINK-USDC",
+          "LINK-USDT",
+          "LTC-BTC",
+          "LTC-USDC",
+          "LTC-USDT",
+          "MNT-USDT",
+          "NEAR-ETH",
+          "NEAR-USDC",
+          "NEAR-USDT",
+          "NYM-USDT",
+          "OP-USDC",
+          "OP-USDT",
+          "PEPE-USD",
+          "PEPE-USDC",
+          "PEPE-USDT",
+          "POL-USDT",
+          "RLS-USDT",
+          "SEI-USDC",
+          "SEI-USDT",
+          "SHIB-USDC",
+          "SHIB-USDT",
+          "SKY-USDT",
+          "SOL-USDC",
+          "SOL-USDT",
+          "STABLE-USDT",
+          "STX-ETH",
+          "STX-USDC",
+          "STX-USDT",
+          "SUI-USD",
+          "SUI-USDC",
+          "SUI-USDT",
+          "SUN-USDT",
+          "TIA-USDC",
+          "TIA-USDT",
+          "TRX-USDC",
+          "TRX-USDT",
+          "UNI-USD",
+          "UNI-USDC",
+          "UNI-USDT",
+          "USAT-USDT",
+          "USDC-USDT",
+          "USDE-USDT",
+          "USDT-USD",
+          "WBTC-USDT",
+          "XAUT-USDT",
+          "XDC-ETH",
+          "XDC-USDT",
+          "XLM-BTC",
+          "XLM-USDT",
+          "XPL-USDT",
+          "XRP-BTC",
+          "XRP-USDC",
+          "XRP-USDT",
+          "ZEC-USDT",
+          "ZRO-USDT"
         ],
         "policy": {
           "maxMessagesPerSecond": 3,
           "subscribe": {
             "mode": "batch",
             "item": "\"${ticker}\"",
-            "batchRequest": "{\"time\":${time},\"channel\":\"spot.tickers\",\"event\":\"subscribe\",\"payload\":[${items}]}",
+            "batchRequest": "{\"time\":${time},\"channel\":\"spot.book_ticker\",\"event\":\"subscribe\",\"payload\":[${items}]}",
             "maxItemsPerRequest": 20
           }
         }
       }
     },
     "Bybit": {
-      "sources": ["https://bybit-exchange.github.io/docs/v5/ws/connect"],
+      "sources": [
+        "https://bybit-exchange.github.io/docs/v5/ws/connect"
+      ],
       "documented": {
         "maxItemsPerRequest": 10,
-        "connectionAttempts": { "count": 500, "windowSeconds": 300 },
-        "heartbeat": { "kind": "client", "everySecondsAtMost": 20 }
+        "connectionAttempts": {
+          "count": 500,
+          "windowSeconds": 300
+        },
+        "heartbeat": {
+          "kind": "client",
+          "everySecondsAtMost": 20
+        }
       },
       "websocket": {
+        "quoteSemantics": "book",
         "tickerRequest": "{\"op\":\"subscribe\",\"args\":[\"orderbook.1.${ticker}\"]}",
-        "pathToTicker": ["data", "s"],
+        "pathToTicker": [
+          "data",
+          "s"
+        ],
         "pathToPrice": [],
-        "pathToBidPrice": ["data", "b", 0, 0],
-        "pathToAskPrice": ["data", "a", 0, 0],
-        "pathToTimestamp": ["ts"],
+        "pathToBidPrice": [
+          "data",
+          "b",
+          0,
+          0
+        ],
+        "pathToAskPrice": [
+          "data",
+          "a",
+          0,
+          0
+        ],
+        "pathToTimestamp": [
+          "ts"
+        ],
         "policy": {
           "maxMessagesPerSecond": 3,
           "subscribe": {
@@ -325,10 +551,17 @@
         "subscribeRequestsPerHour": 240,
         "maxSubscriptionsPerConnection": 49,
         "maxBytesPerRequest": 4096,
-        "connectionAttempts": { "count": 300, "windowSeconds": 300 },
-        "heartbeat": { "kind": "client", "everySecondsAtMost": 30 }
+        "connectionAttempts": {
+          "count": 300,
+          "windowSeconds": 300
+        },
+        "heartbeat": {
+          "kind": "client",
+          "everySecondsAtMost": 30
+        }
       },
       "websocket": {
+        "quoteSemantics": "book",
         "policy": {
           "maxMessagesPerSecond": 3,
           "maxRequestsPerHour": 200,
@@ -355,9 +588,13 @@
       "documented": {
         "messagesPerSecond": 100,
         "maxSubscriptionsPerConnection": 30,
-        "heartbeat": { "kind": "client", "everySecondsAtMost": 60 }
+        "heartbeat": {
+          "kind": "client",
+          "everySecondsAtMost": 60
+        }
       },
       "websocket": {
+        "quoteSemantics": "book",
         "host": "wbs-api.mexc.com",
         "policy": {
           "maxMessagesPerSecond": 3,
@@ -387,14 +624,90 @@
         "connectionsPerSecond": 5,
         "replaceSemantics": true,
         "invalidCodeClosesConnection": true,
-        "heartbeat": { "kind": "client", "everySecondsAtMost": 120 },
+        "heartbeat": {
+          "kind": "client",
+          "everySecondsAtMost": 120
+        },
         "notes": "Singapore endpoint chosen for an Argentina-based operator (no Argentina region is listed); change host and tickers together to switch region."
       },
       "websocket": {
         "quoteSemantics": "book",
         "host": "sg-api.upbit.com",
         "url": "wss://${host}/websocket/v1",
-        "tickers": ["BTC-USDT", "ETH-USDT", "XRP-USDT", "SOL-USDT"],
+        "tickers": [
+          "AAVE-BTC",
+          "ADA-BTC",
+          "ADA-USDT",
+          "ALGO-BTC",
+          "APT-BTC",
+          "ARB-BTC",
+          "ATOM-BTC",
+          "AVAX-BTC",
+          "BCH-BTC",
+          "BCH-USDT",
+          "BTC-USDT",
+          "CELO-BTC",
+          "CHZ-BTC",
+          "CRV-BTC",
+          "CRV-USDT",
+          "DOGE-BTC",
+          "DOGE-USDT",
+          "DOT-BTC",
+          "ENA-BTC",
+          "ENA-USDT",
+          "ETC-BTC",
+          "ETC-USDT",
+          "ETH-BTC",
+          "ETH-USDT",
+          "FIL-BTC",
+          "FIL-USDT",
+          "HYPE-BTC",
+          "HYPE-USDT",
+          "ICP-BTC",
+          "ICP-USDT",
+          "KAIA-BTC",
+          "KAIA-USDT",
+          "LINK-BTC",
+          "MNT-BTC",
+          "MNT-USDT",
+          "NEAR-BTC",
+          "NEAR-USDT",
+          "OP-BTC",
+          "OP-USDT",
+          "PEPE-USDT",
+          "POL-BTC",
+          "SEI-BTC",
+          "SKY-BTC",
+          "SKY-USDT",
+          "SOL-BTC",
+          "SOL-USDT",
+          "STX-BTC",
+          "SUI-BTC",
+          "SUN-BTC",
+          "SUN-USDT",
+          "TIA-BTC",
+          "TIA-USDT",
+          "TON-USD",
+          "TRX-BTC",
+          "TRX-USDT",
+          "UNI-BTC",
+          "UNI-USDT",
+          "USDC-BTC",
+          "USDC-USDT",
+          "USDE-BTC",
+          "USDE-USDT",
+          "USDT-BTC",
+          "XAUT-BTC",
+          "XAUT-USDT",
+          "XLM-BTC",
+          "XLM-USDT",
+          "XPL-BTC",
+          "XPL-USDT",
+          "XRP-BTC",
+          "XRP-USDT",
+          "ZRO-BTC",
+          "ZRO-USDT"
+        ],
         "policy": {
           "maxMessagesPerSecond": 1,
           "maxMessagesPerMinute": 20,
