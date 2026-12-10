@@ -132,6 +132,8 @@ const websocketSchema = new mongoose.Schema({
 	pathToAskSize: [],
 	pathToTimestamp: [],
 	quoteTtlMs: Number,
+	quoteSemantics: String,
+	feed: mongoose.Schema.Types.Mixed,
 	pathToSubscriptionId: [],
 	pathToTicker: [],
 	pathToTickerAlternates: [],

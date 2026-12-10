@@ -151,6 +151,10 @@ const withTtl = (entry, ttl) => {
 	Object.assign(entry.data.market, { com: { api: { websocket: { quoteTtlMs: ttl } } } });
 	return entry;
 };
+const withSemantics = (entry, quoteSemantics) => {
+	Object.assign(entry.data.market, { com: { api: { websocket: { quoteSemantics } } } });
+	return entry;
+};
 const alphaBeta = async () =>
 	(await server.getArbitrageChannelInfo('BTC-USDT')).arbitrages['BTC-USDT']['Alpha-Beta'];
 const setQuotes = (alpha, beta) => {
@@ -208,6 +212,25 @@ test('a quote exactly at its TTL is not stale', async () => {
 	);
 	withTtl(data.alpha, 5000);
 	expect((await alphaBeta()).sampler).toBeUndefined();
+});
+
+test('an old book-driven quote is an unchanged book: no stale or skew reasons', async () => {
+	const data = setQuotes(
+		timed(quote(77, 79, 80), nowMs - 120000),
+		timed(quote(130, 125, 126), nowMs)
+	);
+	withSemantics(data.alpha, 'book');
+	expect(await alphaBeta()).toEqual(expectedArbitrage);
+});
+
+test('a book-driven market does not expire its quiet quotes by TTL', async () => {
+	const data = setQuotes(
+		timed(quote(77, 79, 80), nowMs - 6000),
+		timed(quote(130, 125, 126), nowMs)
+	);
+	withTtl(data.alpha, 5000);
+	Object.assign(data.alpha.data.market.com.api.websocket, { quoteSemantics: 'book' });
+	expect(await alphaBeta()).toEqual(expectedArbitrage);
 });
 
 test('live channel keeps a spread below the sampler floor and reports it', async () => {

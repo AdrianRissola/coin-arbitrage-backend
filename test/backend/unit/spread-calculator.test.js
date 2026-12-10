@@ -82,6 +82,17 @@ test('skew is the absolute timestamp difference and gates evaluability', () => {
 	expect(staleA.grossPct).toBe(5);
 });
 
+test('a book-driven side makes timestamp skew non-evaluative: the quote is still the live book', () => {
+	const book = { ...quote('A', 99, 100, 1), semantics: 'book' };
+	const trade = quote('B', 105, 106, 900000);
+	const spreads = computeSpreads([book, trade], { maxSkewMs: 1 });
+	expect(spreads.map(spread => spread.evaluable)).toEqual([true, true]);
+	const bothTrade = computeSpreads([quote('A', 99, 100, 1), quote('B', 105, 106, 900000)], {
+		maxSkewMs: 1,
+	});
+	expect(bothTrade.map(spread => spread.evaluable)).toEqual([false, false]);
+});
+
 test('without a skew limit, or without timestamps, a spread stays evaluable', () => {
 	const [unlimited] = computeSpreads([quote('A', 99, 100, 1), quote('B', 105, 106, 900000)]);
 	expect(unlimited.evaluable).toBe(true);

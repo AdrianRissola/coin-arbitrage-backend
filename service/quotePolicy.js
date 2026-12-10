@@ -16,7 +16,10 @@ const parseQuotePolicy = (env = process.env) => ({
 	}),
 });
 
+const isBookDriven = quote => quote.semantics === 'book';
+
 const isFresh = (quote, nowMs, maxQuoteAgeMs) =>
+	isBookDriven(quote) ||
 	!maxQuoteAgeMs ||
 	typeof quote.timestamp !== 'number' ||
 	!Number.isFinite(quote.timestamp) ||
@@ -25,7 +28,7 @@ const isFresh = (quote, nowMs, maxQuoteAgeMs) =>
 const isTime = value => typeof value === 'number' && Number.isFinite(value);
 
 const describeStaleness = (quote, nowMs, { maxQuoteAgeMs } = {}) => {
-	if (!isTime(nowMs) || !isTime(quote.timestamp)) return null;
+	if (isBookDriven(quote) || !isTime(nowMs) || !isTime(quote.timestamp)) return null;
 	const ageMs = Math.max(0, nowMs - quote.timestamp);
 	const exceeded = [
 		quote.ttlMs && { limit: 'ttl', limitMs: quote.ttlMs },
@@ -36,4 +39,4 @@ const describeStaleness = (quote, nowMs, { maxQuoteAgeMs } = {}) => {
 	return exceeded ? { ageMs, ...exceeded } : null;
 };
 
-module.exports = { numberFrom, parseQuotePolicy, isFresh, describeStaleness };
+module.exports = { numberFrom, parseQuotePolicy, isFresh, isBookDriven, describeStaleness };

@@ -1,5 +1,5 @@
 const logHelper = require('../logHelper');
-const { describeStaleness } = require('./quotePolicy');
+const { describeStaleness, isBookDriven } = require('./quotePolicy');
 
 const isValidQuotePrice = price => typeof price === 'number' && Number.isFinite(price) && price > 0;
 const isValidSize = size => typeof size === 'number' && Number.isFinite(size) && size > 0;
@@ -47,7 +47,13 @@ const buildSamplerReasons = (marketPriceI, marketPriceJ, profitPercentage, optio
 			? [...found, { type: 'stale', market: marketPrice.platform, ...staleness }]
 			: found;
 	}, []);
-	if (isTime(maxSkewMs) && isTime(marketPriceI.timestamp) && isTime(marketPriceJ.timestamp)) {
+	const skewMeaningful = !isBookDriven(marketPriceI) && !isBookDriven(marketPriceJ);
+	if (
+		skewMeaningful &&
+		isTime(maxSkewMs) &&
+		isTime(marketPriceI.timestamp) &&
+		isTime(marketPriceJ.timestamp)
+	) {
 		const skewMs = Math.abs(marketPriceI.timestamp - marketPriceJ.timestamp);
 		if (skewMs > maxSkewMs) reasons.push({ type: 'skew', skewMs, limitMs: maxSkewMs });
 	}

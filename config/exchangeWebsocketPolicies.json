@@ -13,6 +13,7 @@
         "heartbeat": { "kind": "server-ping-auto" }
       },
       "websocket": {
+        "quoteSemantics": "book",
         "pathToTicker": ["data", "s"],
         "pathToBidPrice": ["data", "b"],
         "pathToAskPrice": ["data", "a"],
@@ -40,12 +41,15 @@
         "duplicateSubscriptionsCountTowardLimit": true
       },
       "websocket": {
+        "quoteSemantics": "book",
+        "feed": { "type": "book", "decoder": "coinbase-l2" },
+        "tickerRequest": "{\"type\":\"subscribe\",\"channels\":[{\"name\":\"level2_batch\",\"product_ids\":[\"${ticker}\"]},{\"name\":\"ticker\",\"product_ids\":[\"${ticker}\"]}]}",
         "policy": {
           "maxMessagesPerSecond": 3,
           "subscribe": {
             "mode": "batch",
             "item": "\"${ticker}\"",
-            "batchRequest": "{\"type\":\"subscribe\",\"channels\":[{\"name\":\"ticker\",\"product_ids\":[${items}]}]}",
+            "batchRequest": "{\"type\":\"subscribe\",\"channels\":[{\"name\":\"level2_batch\",\"product_ids\":[${items}]},{\"name\":\"ticker\",\"product_ids\":[${items}]}]}",
             "maxItemsPerRequest": 50
           }
         }
@@ -85,6 +89,7 @@
         "heartbeat": { "kind": "server", "notes": "v2 pushes channel:heartbeat ~1/s; client {method:ping} optional" }
       },
       "websocket": {
+        "quoteSemantics": "book",
         "url": "wss://${host}/v2",
         "tickerRequest": "{\"method\":\"subscribe\",\"params\":{\"channel\":\"ticker\",\"symbol\":[\"${ticker}\"],\"event_trigger\":\"bbo\"}}",
         "tickerPattern": {
@@ -383,6 +388,7 @@
         "notes": "Singapore endpoint chosen for an Argentina-based operator (no Argentina region is listed); change host and tickers together to switch region."
       },
       "websocket": {
+        "quoteSemantics": "book",
         "host": "sg-api.upbit.com",
         "url": "wss://${host}/websocket/v1",
         "tickers": ["BTC-USDT", "ETH-USDT", "XRP-USDT", "SOL-USDT"],

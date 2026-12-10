@@ -8,11 +8,17 @@ const collectQuotes = (ticker, now) => {
 			if (stream[host].connected) {
 				const stored = stream[host].data.tickerPrices[ticker.toUpperCase()];
 				const quote = stored && typeof stored === 'object' ? stored : { price: stored };
-				const ttlMs = stream[host].data.market.com?.api?.websocket?.quoteTtlMs;
+				const websocket = stream[host].data.market.com?.api?.websocket || {};
+				const ttlMs = websocket.quoteTtlMs;
+				const semantics = websocket.quoteSemantics;
 				if (stored && (quote.bid || quote.ask))
 					entries.push({
 						ttlMs,
-						expired: !!ttlMs && !!quote.timestamp && now - quote.timestamp > ttlMs,
+						expired:
+							semantics !== 'book' &&
+							!!ttlMs &&
+							!!quote.timestamp &&
+							now - quote.timestamp > ttlMs,
 						quote: {
 							platform: stream[host].data.market.name,
 							bid: quote.bid,
@@ -21,6 +27,7 @@ const collectQuotes = (ticker, now) => {
 							askSize: quote.askSize,
 							timestamp: quote.timestamp,
 							ticker: ticker.toUpperCase(),
+							...(semantics && { semantics }),
 						},
 					});
 			}
