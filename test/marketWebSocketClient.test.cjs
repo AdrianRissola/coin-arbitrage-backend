@@ -134,6 +134,7 @@ const loadModule = () => {
 		'./service/wsOutbound': require('../service/wsOutbound'),
 		'./service/wsReconnect': require('../service/wsReconnect'),
 		'./service/localOrderBook': require('../service/localOrderBook'),
+		'./service/wsConnectAuth': require('../service/wsConnectAuth'),
 	};
 
 	const mockRequire = specifier => {

@@ -727,6 +727,50 @@
           }
         }
       }
+    },
+    "KuCoin": {
+      "sources": [
+        "https://www.kucoin.com/docs-new/3470063w0",
+        "https://www.kucoin.com/docs-new/websocket-api/base-info/introduction-uta",
+        "https://www.kucoin.com/docs-new/rate-limit"
+      ],
+      "websocket": {
+        "connectAuth": {
+          "request": {
+            "method": "POST",
+            "url": "https://api.kucoin.com/api/v1/bullet-public"
+          },
+          "tokenPath": [
+            "data",
+            "token"
+          ],
+          "timeoutMs": 5000
+        },
+        "quoteSemantics": "book",
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "subscribe": {
+            "mode": "batch",
+            "item": "${ticker}",
+            "batchRequest": "{\"id\":${id},\"type\":\"subscribe\",\"topic\":\"/market/ticker:${items}\",\"response\":true}",
+            "maxItemsPerRequest": 100
+          },
+          "heartbeat": {
+            "message": "{\"id\":\"1\",\"type\":\"ping\"}",
+            "intervalSeconds": 15
+          },
+          "maxSubscriptionsPerConnection": 400
+        }
+      },
+      "documented": {
+        "messagesPerSecond": 10,
+        "maxSubscriptionsPerConnection": 400,
+        "maxItemsPerRequest": 100,
+        "heartbeat": {
+          "kind": "client",
+          "everySecondsAtMost": 18
+        }
+      }
     }
   }
 }

@@ -133,6 +133,9 @@ const exchangeTransport = () => {
 		}
 	}
 	jest.doMock('websocket', () => ({ client: FakeExchange }));
+	jest.doMock('axios', () =>
+		jest.fn().mockResolvedValue({ data: { data: { token: 'test-token' } } })
+	);
 	return {
 		clients,
 		failNextConnect: error => {

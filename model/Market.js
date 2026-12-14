@@ -117,9 +117,19 @@ const wsPolicySchema = new mongoose.Schema(
 	{ _id: false }
 );
 
+const connectAuthSchema = new mongoose.Schema(
+	{
+		request: new mongoose.Schema({ method: String, url: String }, { _id: false }),
+		tokenPath: [],
+		timeoutMs: Number,
+	},
+	{ _id: false }
+);
+
 const websocketSchema = new mongoose.Schema({
 	host: String,
 	url: String,
+	connectAuth: connectAuthSchema,
 	tickerRequest: String,
 	unsubscribeTickerRequest: String,
 	pairCurrencies: [pairCurrencySchema],
