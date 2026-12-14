@@ -68,7 +68,9 @@ const itemFor = (market, policy, ticker) => {
 const matchingTickers = (market, policy, payload, tickers) =>
 	tickers.filter(ticker => {
 		const item = itemFor(market, policy, ticker);
-		return policy.subscribe.mode === 'perTicker' ? payload === item : payload.includes(item);
+		if (policy.subscribe.mode === 'perTicker') return payload === item;
+		const escaped = item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		return new RegExp(`(^|[^A-Za-z0-9-])${escaped}($|[^A-Za-z0-9-])`).test(payload);
 	});
 const matchesBatch = (market, policy, payload, tickers) => {
 	const items = tickers

@@ -1,3 +1,5 @@
+const { validateConnectAuth } = require('./wsConnectAuth');
+
 const DEFAULT_POLICY = Object.freeze({
 	maxMessagesPerSecond: 3,
 	maxMessagesPerMinute: null,
@@ -51,6 +53,7 @@ const string = (value, field) => {
 };
 
 const resolvePolicy = websocket => {
+	validateConnectAuth(websocket);
 	const input = object(websocket.policy);
 	const policy = merge(DEFAULT_POLICY, input);
 	const subscribe = merge(DEFAULT_POLICY.subscribe, object(input.subscribe));

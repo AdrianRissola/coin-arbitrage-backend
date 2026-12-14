@@ -11,6 +11,7 @@ const { createTemplateContext, renderTemplate } = require('./service/wsTemplates
 const { planPayloads } = require('./service/wsSubscriptionPlanner');
 const { createOutbound, sendWsMessage } = require('./service/wsOutbound');
 const { computeReconnectDelay } = require('./service/wsReconnect');
+const { fetchConnectToken, renderConnectUrl } = require('./service/wsConnectAuth');
 const { processBookFrame } = require('./service/localOrderBook');
 
 const HOST_PLACEHOLDER = '$'.concat('{host}');
@@ -558,13 +559,23 @@ const connectShard = shard => {
 		refreshStatus(hostState);
 		handleConnection(shard, connection);
 	});
-	const url = market.com.api.websocket.url.replace(HOST_PLACEHOLDER, host);
+	const { url: urlTemplate, connectAuth } = market.com.api.websocket;
+	const url = urlTemplate.replace(HOST_PLACEHOLDER, host);
 	console.log(`connecting to: ${market.name} with url: ${url}`);
-	try {
-		client.connect(url);
-	} catch (error) {
-		failed(error);
-	}
+	const start = target => {
+		if (!hostState.active || shard.client !== client) return;
+		try {
+			client.connect(target);
+		} catch (error) {
+			failed(error);
+		}
+	};
+	if (!connectAuth) start(url);
+	else
+		fetchConnectToken(connectAuth).then(
+			token => start(renderConnectUrl(url, token)),
+			error => failed(error)
+		);
 };
 
 const drainConnectQueue = hostState => {
