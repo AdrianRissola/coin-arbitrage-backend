@@ -79,6 +79,32 @@ const decoders = {
 			};
 		return null;
 	},
+	'bitfinex-p0': message => {
+		// [chanId, [[price, count, amount], ...]] snapshot, [chanId, [p, c, a]] update.
+		// amount > 0 bid / < 0 ask; count = 0 removes the level.
+		if (!Array.isArray(message) || !Array.isArray(message[1])) return null;
+		const [, payload] = message;
+		if (Array.isArray(payload[0])) {
+			const bids = [];
+			const asks = [];
+			payload.forEach(([price, , amount]) =>
+				(amount > 0 ? bids : asks).push([price, Math.abs(amount)])
+			);
+			return { kind: 'snapshot', bids, asks };
+		}
+		const [price, count, amount] = payload;
+		if (!isNumber(price) || !isNumber(count) || !isNumber(amount)) return null;
+		return {
+			kind: 'changes',
+			changes: [
+				{
+					side: amount > 0 ? 'bid' : 'ask',
+					price,
+					size: count === 0 ? 0 : Math.abs(amount),
+				},
+			],
+		};
+	},
 };
 
 const MAX_PENDING_CHANGES = 500;
