@@ -771,6 +771,40 @@
           "everySecondsAtMost": 18
         }
       }
+    },
+    "HTX": {
+      "sources": [
+        "https://www.htx.com/en-us/opend/newApiPages/?id=7ec53241-7773-11ed-9966-0242ac110003",
+        "https://huobiapi.github.io/docs/spot/v1/en/"
+      ],
+      "documented": {
+        "heartbeat": {
+          "kind": "reply",
+          "replyWithinSeconds": 5
+        },
+        "maxSubscriptionsPerConnection": null,
+        "notes": "Market data WebSocket has no published rate or topic limit (the docs only advise against subscribing too many topics per connection); a conservative cap of 100 per connection is used. Frames are gzip-compressed and the server ping must be echoed as pong."
+      },
+      "websocket": {
+        "compression": "gzip",
+        "quoteSemantics": "book",
+        "tickerRequest": "{\"sub\":\"market.${ticker}.bbo\"}",
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "maxSubscriptionsPerConnection": 100,
+          "heartbeat": {
+            "reply": {
+              "matchPath": [
+                "ping"
+              ],
+              "template": "{\"pong\":${echoId}}",
+              "echoPath": [
+                "ping"
+              ]
+            }
+          }
+        }
+      }
     }
   }
 }

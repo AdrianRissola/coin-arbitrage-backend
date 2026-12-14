@@ -148,3 +148,13 @@ test('hydrated market policy survives the manager loading path', () => {
 	});
 	expect(loaded.com.api.websocket.policy).not.toHaveProperty('_id');
 });
+
+test('compression only accepts gzip and a heartbeat reply may omit matchValue', () => {
+	expect(() => resolvePolicy({ compression: 'gzip' })).not.toThrow();
+	expect(() => resolvePolicy({ compression: 'brotli' })).toThrow(/compression/);
+	const presence = { matchPath: ['ping'], template: 'pong', echoPath: ['ping'] };
+	expect(resolvePolicy({ policy: { heartbeat: { reply: presence } } }).heartbeat.reply).toEqual({
+		...presence,
+		matchValue: null,
+	});
+});
