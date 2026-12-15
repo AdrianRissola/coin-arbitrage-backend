@@ -805,6 +805,41 @@
           }
         }
       }
+    },
+    "BingX": {
+      "sources": [
+        "https://bingx.com/en/support/articles/36544879951641-adjustment-of-websocket-subscription-limits-for-spot-trading",
+        "https://bingx-api.github.io/docs-v3/"
+      ],
+      "documented": {
+        "messagesPerSecond": 10,
+        "maxSubscriptionsPerConnection": 200,
+        "heartbeat": {
+          "kind": "reply",
+          "replyWithinSeconds": 5
+        },
+        "notes": "WebSocket limits per BingX: 60 connections per IP, 200 topics per connection, at most 10 subscription messages per second. Frames are gzip-compressed; the server heartbeat {\"ping\":uuid} must be answered with a pong."
+      },
+      "websocket": {
+        "compression": "gzip",
+        "quoteSemantics": "book",
+        "tickerRequest": "{\"id\":\"sub-${ticker}\",\"reqType\":\"sub\",\"dataType\":\"${ticker}@bookTicker\"}",
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "maxSubscriptionsPerConnection": 100,
+          "heartbeat": {
+            "reply": {
+              "matchPath": [
+                "ping"
+              ],
+              "template": "{\"pong\":\"${echoId}\"}",
+              "echoPath": [
+                "ping"
+              ]
+            }
+          }
+        }
+      }
     }
   }
 }
