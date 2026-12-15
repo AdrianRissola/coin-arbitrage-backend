@@ -81,9 +81,9 @@ const deliver = async (socket, value, type = 'utf8') => {
 		type === 'binary'
 			? {
 					type,
-					binaryData: Buffer.from(
-						typeof value === 'string' ? value : JSON.stringify(value)
-					),
+					binaryData: Buffer.isBuffer(value)
+						? value
+						: Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)),
 			  }
 			: { type, utf8Data: typeof value === 'string' ? value : JSON.stringify(value) };
 	await Promise.all(socket.listeners('message').map(listener => listener(message)));

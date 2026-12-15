@@ -4,6 +4,7 @@ const marketApiResponseHandler = require('./marketApiResponseHandler');
 const dtoConverter = require('./dtoConverter');
 const logHelper = require('./logHelper');
 const marketHelper = require('./marketHelper');
+const zlib = require('zlib');
 const protobufDecoder = require('./protobufDecoder');
 const logger = require('./logger');
 const { resolvePolicy } = require('./service/wsPolicy');
@@ -476,7 +477,9 @@ const handleConnection = (shard, connection) => {
 			try {
 				if (message.type === 'utf8') parsedMessage = JSON.parse(message.utf8Data);
 				else if (message.type === 'binary') {
-					const buffer = Buffer.from(message.binaryData);
+					const raw = Buffer.from(message.binaryData);
+					const buffer =
+						market.com.api.websocket.compression === 'gzip' ? zlib.gunzipSync(raw) : raw;
 					parsedMessage = market.com.api.websocket.protobuf
 						? protobufDecoder.decodeAggreBookTicker(buffer)
 						: JSON.parse(buffer.toString());
@@ -491,7 +494,12 @@ const handleConnection = (shard, connection) => {
 			}
 			logger.logDataByHost(hostState.host, parsedMessage);
 			const reply = policy.heartbeat?.reply;
-			if (reply && String(valueAt(parsedMessage, reply.matchPath)) === reply.matchValue) {
+			if (
+				reply &&
+				(reply.matchValue === null
+					? valueAt(parsedMessage, reply.matchPath) != null
+					: String(valueAt(parsedMessage, reply.matchPath)) === reply.matchValue)
+			) {
 				const echoId = valueAt(parsedMessage, reply.echoPath);
 				if (reply.template.includes('$'.concat('{echoId}')) && echoId == null) {
 					if (!shard.echoMissingLogged) {

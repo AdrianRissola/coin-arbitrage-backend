@@ -130,6 +130,7 @@ const websocketSchema = new mongoose.Schema({
 	host: String,
 	url: String,
 	connectAuth: connectAuthSchema,
+	compression: String,
 	tickerRequest: String,
 	unsubscribeTickerRequest: String,
 	pairCurrencies: [pairCurrencySchema],

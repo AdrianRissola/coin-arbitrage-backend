@@ -54,6 +54,8 @@ const string = (value, field) => {
 
 const resolvePolicy = websocket => {
 	validateConnectAuth(websocket);
+	if (websocket.compression != null && websocket.compression !== 'gzip')
+		throw new Error('wsPolicy: compression must be gzip');
 	const input = object(websocket.policy);
 	const policy = merge(DEFAULT_POLICY, input);
 	const subscribe = merge(DEFAULT_POLICY.subscribe, object(input.subscribe));
@@ -115,7 +117,10 @@ const resolvePolicy = websocket => {
 				throw new Error('wsPolicy: heartbeat.reply paths must be arrays');
 			reply = Object.freeze({
 				matchPath: Object.freeze([...value.matchPath]),
-				matchValue: string(value.matchValue, 'heartbeat.reply.matchValue'),
+				matchValue:
+					value.matchValue == null
+						? null
+						: string(value.matchValue, 'heartbeat.reply.matchValue'),
 				template: string(value.template, 'heartbeat.reply.template'),
 				echoPath: Object.freeze([...value.echoPath]),
 			});
