@@ -1,0 +1,136 @@
+{
+  "name": "BingX",
+  "type": "Exchange with order book",
+  "website": "https://bingx.com/",
+  "com": {
+    "api": {
+      "websocket": {
+        "host": "open-api-ws.bingx.com",
+        "url": "wss://${host}/market",
+        "compression": "gzip",
+        "tickerRequest": "{\"id\":\"sub-${ticker}\",\"reqType\":\"sub\",\"dataType\":\"${ticker}@bookTicker\"}",
+        "pairCurrencies": [],
+        "tickers": [
+          "AAVE-USDT",
+          "ADA-USDC",
+          "ADA-USDT",
+          "ALGO-USDT",
+          "APT-USDT",
+          "ARB-USDC",
+          "ARB-USDT",
+          "ATOM-USDT",
+          "AVAX-USDT",
+          "BCH-USDT",
+          "BNB-USDC",
+          "BNB-USDT",
+          "BTC-USDC",
+          "BTC-USDT",
+          "CHZ-USDT",
+          "CRV-USDT",
+          "DOGE-USDC",
+          "DOGE-USDT",
+          "DOT-USDC",
+          "DOT-USDT",
+          "ENA-USDT",
+          "ETC-USDT",
+          "ETH-BTC",
+          "ETH-USDC",
+          "ETH-USDT",
+          "FIL-USDT",
+          "GOMINING-USDT",
+          "HYPE-USDT",
+          "ICP-USDT",
+          "IOTA-USDT",
+          "KAIA-USDT",
+          "LINK-USDC",
+          "LINK-USDT",
+          "LTC-USDC",
+          "LTC-USDT",
+          "MNT-USDT",
+          "NEAR-USDC",
+          "NEAR-USDT",
+          "OP-USDT",
+          "PEPE-USDC",
+          "PEPE-USDT",
+          "POL-USDT",
+          "SEI-USDT",
+          "SHIB-USDC",
+          "SHIB-USDT",
+          "SKY-USDT",
+          "SOL-USDC",
+          "SOL-USDT",
+          "STX-USDT",
+          "SUI-USDC",
+          "SUI-USDT",
+          "TIA-USDT",
+          "TRX-USDC",
+          "TRX-USDT",
+          "UNI-USDC",
+          "UNI-USDT",
+          "USAT-USDT",
+          "USDC-USDT",
+          "WBTC-USDT",
+          "XAUT-USDT",
+          "XDC-USDC",
+          "XDC-USDT",
+          "XLM-USDT",
+          "XPL-USDT",
+          "XRP-USDC",
+          "XRP-USDT",
+          "ZEC-USDT",
+          "ZRO-USDT"
+        ],
+        "tickerPattern": {
+          "currencies": [],
+          "baseCurrencyCaseFunction": "toUpperCase",
+          "quoteCurrencyCaseFunction": "toUpperCase",
+          "separator": "-"
+        },
+        "pathToTicker": [
+          "data",
+          "s"
+        ],
+        "pathToPrice": [],
+        "pathToBidPrice": [
+          "data",
+          "b"
+        ],
+        "pathToAskPrice": [
+          "data",
+          "a"
+        ],
+        "pathToBidSize": [
+          "data",
+          "B"
+        ],
+        "pathToAskSize": [
+          "data",
+          "A"
+        ],
+        "pathToTimestamp": [
+          "data",
+          "E"
+        ],
+        "pathToSubscriptionId": [],
+        "pathToTickerAlternates": [],
+        "quoteTtlMs": 5000,
+        "quoteSemantics": "book",
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "maxSubscriptionsPerConnection": 100,
+          "heartbeat": {
+            "reply": {
+              "matchPath": [
+                "ping"
+              ],
+              "template": "{\"pong\":\"${echoId}\"}",
+              "echoPath": [
+                "ping"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}
