@@ -840,6 +840,39 @@
           }
         }
       }
+    },
+    "WhiteBIT": {
+      "sources": [
+        "https://docs.whitebit.com/websocket/market-streams/depth",
+        "https://docs.whitebit.com/websocket/market-streams/book-ticker",
+        "https://docs.whitebit.com/websocket/rate-limits"
+      ],
+      "documented": {
+        "connectionsPerMinute": 1000,
+        "requestsPerIpPer10Seconds": 12000,
+        "maxSubscriptionsPerConnection": null,
+        "heartbeat": {
+          "kind": "client",
+          "everySecondsAtMost": 50
+        },
+        "notes": "bookTicker_subscribe accepts only one market per request and each subscribe replaces the channel subscription, so depth_subscribe with the multiple flag is used instead: one market per request, additive on the connection, deltas every 100ms with a full snapshot on subscribe and as keepalive. The server closes the connection after 60s without client messages; a JSON-RPC ping keeps it alive."
+      },
+      "websocket": {
+        "quoteSemantics": "book",
+        "feed": {
+          "type": "book",
+          "decoder": "whitebit-depth"
+        },
+        "tickerRequest": "{\"id\":${id},\"method\":\"depth_subscribe\",\"params\":[\"${ticker}\",5,\"0\",true]}",
+        "policy": {
+          "maxMessagesPerSecond": 3,
+          "maxSubscriptionsPerConnection": 100,
+          "heartbeat": {
+            "message": "{\"id\":${id},\"method\":\"ping\",\"params\":[]}",
+            "intervalSeconds": 45
+          }
+        }
+      }
     }
   }
 }
