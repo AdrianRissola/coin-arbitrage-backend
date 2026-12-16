@@ -105,6 +105,29 @@ const decoders = {
 			],
 		};
 	},
+	'whitebit-depth': message => {
+		// {method:"depth_update", params:[isSnapshot, {asks?,bids?,update_id,past_update_id?}, market]}
+		if (message?.method !== 'depth_update' || !Array.isArray(message.params))
+			return null;
+		const [isSnapshot, book] = message.params;
+		const toChanges = (entries, side) =>
+			(entries || []).map(([price, size]) => ({
+				side,
+				price: Number(price),
+				size: Number(size),
+			}));
+		if (isSnapshot === true)
+			return { kind: 'snapshot', bids: book?.bids || [], asks: book?.asks || [] };
+		if (isSnapshot === false)
+			return {
+				kind: 'changes',
+				changes: [
+					...toChanges(book?.bids, 'bid'),
+					...toChanges(book?.asks, 'ask'),
+				],
+			};
+		return null;
+	},
 };
 
 const MAX_PENDING_CHANGES = 500;

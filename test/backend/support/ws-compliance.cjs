@@ -68,7 +68,20 @@ const itemFor = (market, policy, ticker) => {
 const matchingTickers = (market, policy, payload, tickers) =>
 	tickers.filter(ticker => {
 		const item = itemFor(market, policy, ticker);
-		if (policy.subscribe.mode === 'perTicker') return payload === item;
+		if (policy.subscribe.mode === 'perTicker') {
+			const marketTicker = marketHelper.getMarketPairCurrency(market, 'websocket', ticker);
+			const pattern = market.com.api.websocket.tickerRequest
+				.split(/(\$\{[^}]+\})/)
+				.map(piece => {
+					if (piece === '$'.concat('{ticker}'))
+						return marketTicker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+					if (/^\$\{(?:id|nonce|time)\}$/.test(piece)) return '\\d+';
+					if (piece === '$'.concat('{uuid}')) return '[a-f0-9-]+';
+					return piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+				})
+				.join('');
+			return new RegExp(`^${pattern}$`).test(payload);
+		}
 		const escaped = item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 		return new RegExp(`(^|[^A-Za-z0-9-])${escaped}($|[^A-Za-z0-9-])`).test(payload);
 	});

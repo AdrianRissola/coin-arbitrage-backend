@@ -19,7 +19,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:lint
-      - run: docker pull mongo:4.4.1
+      - name: Pull Mongo image
+        run: |
+          for attempt in 1 2 3 4 5; do
+            docker pull mongo:4.4.1 && exit 0
+            echo "docker pull attempt $attempt failed; retrying in $((attempt * 30))s"
+            sleep $((attempt * 30))
+          done
+          exit 1
       - name: Execute All Owned Profiles
         run: npm run test:ci -- --report-dir "$RUNNER_TEMP/backend-regression"
       - name: Retain Regression Evidence
