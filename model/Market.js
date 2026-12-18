@@ -183,6 +183,7 @@ const comSchema = new mongoose.Schema({
 const marketSchema = new mongoose.Schema({
 	name: String,
 	enabled: Boolean,
+	referenceOnly: Boolean,
 	website: String,
 	type: String,
 	availableTickersToMarketTickers: availableTickersToMarketTickersSchema,

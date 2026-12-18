@@ -21,6 +21,7 @@ const collectQuotes = (ticker, now) => {
 							now - quote.timestamp > ttlMs,
 						quote: {
 							platform: stream[host].data.market.name,
+							...(stream[host].data.market.referenceOnly && { referenceOnly: true }),
 							bid: quote.bid,
 							ask: quote.ask,
 							bidSize: quote.bidSize,

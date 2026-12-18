@@ -11,6 +11,7 @@ const computeSpreads = (quotes, { maxSkewMs, now } = {}) => {
 	buyers.forEach(buy => {
 		sellers.forEach(sell => {
 			if (buy.platform === sell.platform) return;
+			if (buy.referenceOnly || sell.referenceOnly) return;
 			const timed = isTime(buy.timestamp) && isTime(sell.timestamp);
 			const skewMs = timed ? Math.abs(buy.timestamp - sell.timestamp) : null;
 			const skewMeaningful = !isBookDriven(buy) && !isBookDriven(sell);

@@ -1,5 +1,6 @@
 {
   "name": "HTX",
+  "referenceOnly": true,
   "type": "Exchange with order book",
   "website": "https://www.htx.com/",
   "com": {

@@ -115,6 +115,7 @@ const calculateArbitrages = (
 			buyMarkets.forEach(buyMarket => {
 				sellMarkets.forEach(sellMarket => {
 					if (buyMarket.platform === sellMarket.platform) return;
+					if (buyMarket.referenceOnly || sellMarket.referenceOnly) return;
 					const buyAsk = buyPrice(buyMarket);
 					const sellBid = sellPrice(sellMarket);
 					const profit = sellBid - buyAsk;
@@ -130,6 +131,7 @@ const calculateArbitrages = (
 			buyMarkets.forEach(buyMarket => {
 				sellMarkets.forEach(sellMarket => {
 					if (buyMarket.platform === sellMarket.platform) return;
+					if (buyMarket.referenceOnly || sellMarket.referenceOnly) return;
 					const buyAsk = buyPrice(buyMarket);
 					const sellBid = sellPrice(sellMarket);
 					if (sellBid <= buyAsk || !currentPriceComparator(buyAsk, sellBid)) return;

@@ -109,3 +109,11 @@ test('age is measured from the older quote and clamped at zero for future timest
 	expect(computeSpreads(future, { now: 10000 })[0].ageMs).toBe(0);
 	expect(computeSpreads(quotes)[0].ageMs).toBeNull();
 });
+
+test('a reference-only market never appears in a spread', () => {
+	const spreads = computeSpreads([
+		{ ...quote('A', 99, 100), referenceOnly: true },
+		quote('B', 104, 105),
+	]);
+	expect(spreads).toEqual([]);
+});
