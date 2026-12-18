@@ -16,6 +16,8 @@ const { fetchConnectToken, renderConnectUrl } = require('./service/wsConnectAuth
 const { processBookFrame } = require('./service/localOrderBook');
 
 const HOST_PLACEHOLDER = '$'.concat('{host}');
+const TICKER_PLACEHOLDER = '$'.concat('{ticker}');
+const ITEMS_PLACEHOLDER = '$'.concat('{items}');
 const webSocketConnections = {};
 const marketHostToMessage = {};
 const marketHostToTickerStreams = {};
@@ -158,6 +160,8 @@ const getAppTicker = (market, messageResponse, shard) => {
 		if (!appTicker && primaryError) throw primaryError;
 	} else if (market.com.api.websocket.pathToSubscriptionId)
 		appTicker = shard.subscriptionIds[getSubscriptionId(market, messageResponse)];
+	else if (shard.hostState.policy.subscribe.mode === 'implicit')
+		appTicker = shard.assigned.size === 1 ? [...shard.assigned][0] : null;
 	// if (!appTicker) console.log('appTicker not found:', market.name, messageResponse);
 	return appTicker;
 };
@@ -332,6 +336,10 @@ const planSubscriptions = (shard, initial = false) => {
 			if (!queued.has(ticker)) shard.queue.tickers.push(ticker);
 		});
 		subscribeNext(shard);
+		return;
+	}
+	if (shard.hostState.policy.subscribe.mode === 'implicit') {
+		unsent.forEach(ticker => shard.sent.add(ticker));
 		return;
 	}
 	const tickers =
@@ -568,7 +576,23 @@ const connectShard = shard => {
 		handleConnection(shard, connection);
 	});
 	const { url: urlTemplate, connectAuth } = market.com.api.websocket;
-	const url = urlTemplate.replace(HOST_PLACEHOLDER, host);
+	let url = urlTemplate.replace(HOST_PLACEHOLDER, host);
+	if (url.includes(TICKER_PLACEHOLDER) || url.includes(ITEMS_PLACEHOLDER)) {
+		const assigned = [...shard.assigned];
+		const marketTickers = assigned.map(ticker =>
+			marketHelper.getMarketPairCurrency(market, 'websocket', ticker)
+		);
+		const missing = assigned.find((ticker, index) => !marketTickers[index]);
+		if (missing) {
+			shard.client = null;
+			hostState.closeDescription = `no market symbol for ${missing}`;
+			refreshStatus(hostState);
+			return;
+		}
+		url = url
+			.replace(TICKER_PLACEHOLDER, marketTickers[0])
+			.replace(ITEMS_PLACEHOLDER, marketTickers.join(','));
+	}
 	console.log(`connecting to: ${market.name} with url: ${url}`);
 	const start = target => {
 		if (!hostState.active || shard.client !== client) return;
@@ -744,8 +768,12 @@ exports.connectAndSend = async (markets, tickers) => {
 			if (hostState.requested.has(ticker)) return;
 			hostState.requested.add(ticker);
 			const shard =
-				hostState.shards.find(candidate => candidate.assigned.size < limit) ||
-				createShard(hostState);
+				hostState.shards.find(
+					candidate =>
+						candidate.assigned.size < limit &&
+						(hostState.policy.subscribe.mode !== 'implicit' ||
+							(!candidate.connection && !candidate.client && !candidate.reconnectTimer))
+				) || createShard(hostState);
 			shard.assigned.add(ticker);
 			planSubscriptions(shard);
 		});

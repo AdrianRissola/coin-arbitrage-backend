@@ -34,13 +34,16 @@ const supports = (market, api) => {
 			market.com.api.rest.base &&
 			market.com.api.rest.tickerPath &&
 			market.com.api.rest.pathToPrice;
-	if (api === 'websocket')
+	if (api === 'websocket') {
+		const websocket = market?.com?.api?.websocket;
+		const implicit = websocket?.policy?.subscribe?.mode === 'implicit';
 		result =
-			market?.com?.api?.websocket &&
-			market?.com?.api.websocket.host &&
-			market.com.api.websocket.url &&
-			market.com.api.websocket.tickerRequest &&
-			market.com.api.websocket.pathToPrice;
+			websocket &&
+			websocket.host &&
+			websocket.url &&
+			(websocket.tickerRequest || implicit) &&
+			(websocket.pathToPrice || websocket.feed);
+	}
 	return result;
 };
 
@@ -215,7 +218,8 @@ const hasWebsocket = (market, tickers) =>
 		hasAtLeastOneTicker(market, 'websocket', tickers) &&
 		market.com.api.websocket.host &&
 		market.com.api.websocket.url &&
-		market.com.api.websocket.tickerRequest
+		(market.com.api.websocket.tickerRequest ||
+			market.com.api.websocket.policy?.subscribe?.mode === 'implicit')
 	);
 
 exports.getMarketsWithWebsocket = (tickers, marketNames) => {

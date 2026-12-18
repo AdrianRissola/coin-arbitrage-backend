@@ -1,4 +1,5 @@
 const config = require('../../../config/exchangeWebsocketPolicies.json');
+const marketHelper = require('../../../marketHelper');
 const { resolvePolicy } = require('../../../service/wsPolicy');
 const { renderTemplate } = require('../../../service/wsTemplates');
 const { deliver } = require('../support/ws-runtime.cjs');
@@ -133,6 +134,16 @@ test.each(
 		const assigned = tickers.slice(index * cap, (index + 1) * cap);
 		const frames = subscriptions(socket, policy);
 		const seen = [];
+		if (policy.subscribe.mode === 'implicit') {
+			expect(frames).toEqual([]);
+			const target = context.clients[index].connect.mock.calls[0][0];
+			assigned.forEach(ticker =>
+				expect(target).toContain(
+					marketHelper.getMarketPairCurrency(market, 'websocket', ticker)
+				)
+			);
+			seen.push(...assigned);
+		}
 		if (entry.documented.subscribeWithinSecondsOfConnect != null)
 			expect(frames[0].time - attemptTimes[index]).toBeLessThanOrEqual(
 				entry.documented.subscribeWithinSecondsOfConnect * 1000
@@ -197,7 +208,8 @@ test.each(entries)('%s uses per-connection backoff for six reconnects', async (n
 				const replayed = subscriptions(socket, policy).flatMap(frame =>
 					matchingTickers(market, policy, frame.payload, tickers)
 				);
-				expect(replayed.sort()).toEqual(tickers.slice(0, cap).sort());
+				if (policy.subscribe.mode === 'implicit') expect(replayed).toEqual([]);
+				else expect(replayed.sort()).toEqual(tickers.slice(0, cap).sort());
 			}),
 		Promise.resolve()
 	);

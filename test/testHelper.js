@@ -9376,6 +9376,127 @@ module.exports = Object.freeze({
 						}
 				}
 },
+{
+	"name": "Gemini",
+	"type": "Exchange with order book",
+	"website": "https://www.gemini.com/",
+	"com": {
+		"api": {
+			"websocket": {
+				"host": "api.gemini.com",
+				"url": "wss://${host}/v1/multimarketdata?symbols=${items}&top_of_book=true&trades=false&heartbeat=true",
+				"pairCurrencies": [],
+				"tickers": [
+					"AAVE-USD",
+					"AAVE-USDC",
+					"ARB-USD",
+					"ARB-USDC",
+					"ATOM-USD",
+					"ATOM-USDC",
+					"AVAX-USD",
+					"AVAX-USDC",
+					"BCH-USD",
+					"BCH-USDC",
+					"BNB-USD",
+					"BNB-USDC",
+					"BTC-EUR",
+					"BTC-GBP",
+					"BTC-USD",
+					"BTC-USDC",
+					"BTC-USDT",
+					"CRV-USD",
+					"CRV-USDC",
+					"DOGE-USD",
+					"DOGE-USDC",
+					"DOT-USD",
+					"DOT-USDC",
+					"ETH-BTC",
+					"ETH-EUR",
+					"ETH-GBP",
+					"ETH-USD",
+					"ETH-USDC",
+					"ETH-USDT",
+					"EUR-USD",
+					"EUR-USDC",
+					"FIL-USD",
+					"FIL-USDC",
+					"HYPE-USD",
+					"HYPE-USDC",
+					"LINK-BTC",
+					"LINK-ETH",
+					"LINK-USD",
+					"LINK-USDC",
+					"LTC-BTC",
+					"LTC-USD",
+					"LTC-USDC",
+					"NEAR-USD",
+					"OP-USD",
+					"OP-USDC",
+					"PEPE-USD",
+					"PEPE-USDC",
+					"POL-USD",
+					"POL-USDC",
+					"SHIB-USD",
+					"SHIB-USDC",
+					"SKY-USD",
+					"SKY-USDC",
+					"SOL-BTC",
+					"SOL-ETH",
+					"SOL-USD",
+					"SOL-USDC",
+					"SUI-USD",
+					"SUI-USDC",
+					"TRX-USD",
+					"TRX-USDC",
+					"UNI-USD",
+					"UNI-USDC",
+					"USAT-USD",
+					"USDC-USD",
+					"USDT-USD",
+					"USDT-USDC",
+					"XAUT-USD",
+					"XAUT-USDC",
+					"XRP-USD",
+					"XRP-USDC",
+					"ZEC-USD",
+					"ZEC-USDC"
+				],
+				"tickerPattern": {
+					"currencies": [],
+					"baseCurrencyCaseFunction": "toUpperCase",
+					"quoteCurrencyCaseFunction": "toUpperCase",
+					"separator": ""
+				},
+				"pathToPrice": [],
+				"pathToBidPrice": [],
+				"pathToAskPrice": [],
+				"pathToBidSize": [],
+				"pathToAskSize": [],
+				"pathToTimestamp": [],
+				"pathToTicker": [
+					"events",
+					"0",
+					"symbol"
+				],
+				"pathToTickerAlternates": [],
+				"pathToSubscriptionId": [],
+				"quoteTtlMs": 5000,
+				"quoteSemantics": "book",
+				"feed": {
+					"type": "book",
+					"decoder": "gemini-tob"
+				},
+				"policy": {
+					"maxSubscriptionsPerConnection": 200,
+					"subscribe": {
+						"mode": "implicit"
+					}
+				}
+			}
+		}
+	}
+}
+,
 	],
 	TICKERS: [
 		{

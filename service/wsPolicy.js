@@ -67,8 +67,20 @@ const resolvePolicy = websocket => {
 	['postConnectDelayMs', 'minConnectIntervalMs', 'coalesceMs'].forEach(key =>
 		number(policy[key], key)
 	);
-	if (!['perTicker', 'batch', 'replaceAll'].includes(subscribe.mode))
+	if (!['perTicker', 'batch', 'replaceAll', 'implicit'].includes(subscribe.mode))
 		throw new Error('wsPolicy: subscribe.mode is invalid');
+	const urlHasTicker = websocket.url?.includes?.('$'.concat('{ticker}'));
+	const urlHasItems = websocket.url?.includes?.('$'.concat('{items}'));
+	if (subscribe.mode === 'implicit') {
+		if (!urlHasTicker && !urlHasItems)
+			throw new Error('wsPolicy: subscribe.mode implicit requires a URL ticker placeholder');
+		if (urlHasTicker && policy.maxSubscriptionsPerConnection !== 1)
+			throw new Error(
+				'wsPolicy: subscribe.mode implicit requires maxSubscriptionsPerConnection 1'
+			);
+	}
+	if ((urlHasTicker || urlHasItems) && subscribe.mode !== 'implicit')
+		throw new Error('wsPolicy: a URL ticker placeholder requires subscribe.mode implicit');
 	if (websocket.pathToSubscriptionId?.length && subscribe.mode !== 'perTicker')
 		throw new Error('wsPolicy: subscribe.mode must be perTicker for subscription ID feeds');
 	['maxItemsPerRequest', 'maxBytesPerRequest'].forEach(key =>
@@ -79,7 +91,7 @@ const resolvePolicy = websocket => {
 		})
 	);
 	string(subscribe.separator, 'subscribe.separator');
-	if (subscribe.mode !== 'perTicker') {
+	if (['batch', 'replaceAll'].includes(subscribe.mode)) {
 		if (
 			typeof subscribe.batchRequest !== 'string' ||
 			!subscribe.batchRequest.includes('$'.concat('{items}'))
