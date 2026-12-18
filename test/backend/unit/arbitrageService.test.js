@@ -162,3 +162,13 @@ test('negative Ask and Bid prices are rejected as invalid quotes', () => {
 test('string prices still encounter the current lexicographic comparator', () => {
 	expect(calculateArbitrages(pair('80', '100'))).toEqual([]);
 });
+
+test('a reference-only market is excluded from both candidate sides', () => {
+	const [alpha, beta] = pair(100, 125);
+	expect(calculateArbitrages([{ ...alpha, referenceOnly: true }, beta])).toEqual([]);
+	expect(calculateArbitrages([alpha, { ...beta, referenceOnly: true }])).toEqual([]);
+	expect(calculateArbitrages([alpha, beta], undefined, 1)).toHaveLength(1);
+	expect(calculateArbitrages([{ ...alpha, referenceOnly: true }, beta], undefined, 1)).toEqual(
+		[]
+	);
+});

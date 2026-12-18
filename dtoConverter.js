@@ -62,6 +62,7 @@ const toMarketDto = market => ({
 	},
 	tickerRestEndpoint: getTickerRestEndpoint(market),
 	type: market.type,
+	...(market.referenceOnly && { referenceOnly: true }),
 });
 
 exports.toMarketsDto = markets => {
