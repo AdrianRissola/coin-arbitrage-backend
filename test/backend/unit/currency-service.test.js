@@ -55,7 +55,6 @@ test('rank 66 is accepted, exact symbol wins and caller identity/extra fields ar
 	expect(transport.calls).toEqual([
 		{ method: 'get', url: 'https://api.coingecko.com/api/v3/search?query=BTC' },
 	]);
-	expect(global.result).toEqual({ symbol: 'BTC', name: 'Bitcoin', market_cap_rank: 66 });
 });
 
 test.each([undefined, null, 0, 67])(

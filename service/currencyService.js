@@ -1,4 +1,3 @@
-const Currency = require('../model/Currency');
 const marketsDBmanager = require('../marketsDBmanager');
 const axios = require('axios');
 const errorHelper = require('../errorHelper');
@@ -61,10 +60,10 @@ const validateCurrency = currency => {
 const getCurrency = async currency => {
 	console.log(`Requesting new currency:`, currency);
 	const url = `https://api.coingecko.com/api/v3/search?query=${currency.symbol}`;
-	return (result = await axios
+	return axios
 		.get(url)
 		.then(response => {
-			const coin = response.data.coins.filter(coin => coin.symbol === currency.symbol)[0];
+			const coin = response.data.coins.filter(c => c.symbol === currency.symbol)[0];
 			console.log(`Requested new currency is:`, coin);
 			return coin;
 		})
@@ -82,7 +81,7 @@ const getCurrency = async currency => {
 				console.log('Error', error.message);
 				throw errorHelper.errors.INTERNAL_SERVER_ERROR(error.message);
 			}
-		}));
+		});
 };
 
 module.exports = {
