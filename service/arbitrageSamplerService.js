@@ -4,38 +4,9 @@ const defaultQuotes = require('./quoteService');
 const defaultStats = require('./spreadStatsService');
 const { SpreadAggregator } = require('./spreadAggregator');
 const { numberFrom, parseQuotePolicy, isFresh } = require('./quotePolicy');
+const { DEFAULT_TICKERS } = require('./samplerWatchlist');
 
 const HOUR_MS = 60 * 60 * 1000;
-
-const DEFAULT_TICKERS = [
-	'BTC-USDT',
-	'ETH-USDT',
-	'SOL-USDT',
-	'XRP-USDT',
-	'ADA-USDT',
-	'DOGE-USDT',
-	'LTC-USDT',
-	'DOT-USDT',
-	'AVAX-USDT',
-	'LINK-USDT',
-	'MATIC-USDT',
-	'UNI-USDT',
-	'ATOM-USDT',
-	'BCH-USDT',
-	'TRX-USDT',
-	'BNB-USDT',
-	'BTC-USDC',
-	'ETH-USDC',
-	'SOL-USDC',
-	'BTC-USD',
-	'ETH-USD',
-	'SOL-USD',
-	'XRP-USD',
-	'ADA-USD',
-	'DOGE-USD',
-	'LTC-USD',
-	'ETH-BTC',
-];
 
 const isEnabled = (env = process.env) => env.ARBITRAGE_SAMPLER_ENABLED === 'true';
 

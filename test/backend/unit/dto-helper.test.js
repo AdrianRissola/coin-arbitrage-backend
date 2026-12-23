@@ -98,13 +98,49 @@ test('market DTO keeps REST ticker arrays empty and joins literal endpoint strin
 			type: 'centralized',
 			tickers: { rest: [], websocket: ['BTC-USDT'] },
 			tickerRestEndpoint: 'https://alpha.invalid//ticker',
+			feed: 'ticker',
+			subscription: { mode: 'perTicker', shards: 1 },
+			samplerCoverage: 1,
 		},
 	]);
 });
 
+test('book feeds expose feed type, subscription mode and derived shard count', () => {
+	expect(
+		dto.toMarketsDto([
+			{
+				name: 'Alpha',
+				com: {
+					api: {
+						websocket: {
+							tickers: ['BTC-USDT', 'ETH-USDT', 'SOL-USDT'],
+							quoteSemantics: 'book',
+							subscribe: { mode: 'batch' },
+							policy: { maxSubscriptionsPerConnection: 2 },
+						},
+					},
+				},
+				referenceOnly: true,
+			},
+		])[0]
+	).toMatchObject({
+		feed: 'book',
+		subscription: { mode: 'batch', shards: 2 },
+		samplerCoverage: 3,
+		referenceOnly: true,
+	});
+});
+
 test('missing market transport data produces empty tickers and a null endpoint', () => {
 	expect(JSON.parse(JSON.stringify(dto.toMarketsDto([{ name: 'Alpha' }])))).toEqual([
-		{ name: 'Alpha', tickers: { rest: [], websocket: [] }, tickerRestEndpoint: null },
+		{
+			name: 'Alpha',
+			tickers: { rest: [], websocket: [] },
+			tickerRestEndpoint: null,
+			feed: null,
+			subscription: null,
+			samplerCoverage: 0,
+		},
 	]);
 });
 
