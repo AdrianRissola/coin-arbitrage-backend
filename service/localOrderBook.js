@@ -128,6 +128,36 @@ const decoders = {
 			};
 		return null;
 	},
+	'gemini-tob': message => {
+		// {type:"update", events:[{type:"change", side, price, remaining, reason, symbol}], timestampms}
+		if (message?.type !== 'update' || !Array.isArray(message.events)) return null;
+		const symbol = message.events.find(event => event?.symbol)?.symbol;
+		const events = message.events.filter(
+			event =>
+				event?.type === 'change' &&
+				(event.side === 'bid' || event.side === 'ask') &&
+				(!symbol || !event.symbol || event.symbol === symbol)
+		);
+		if (!events.length) return null;
+		if (events.every(event => event.reason === 'initial'))
+			return {
+				kind: 'snapshot',
+				bids: events
+					.filter(event => event.side === 'bid')
+					.map(event => [Number(event.price), Number(event.remaining)]),
+				asks: events
+					.filter(event => event.side === 'ask')
+					.map(event => [Number(event.price), Number(event.remaining)]),
+			};
+		return {
+			kind: 'changes',
+			changes: events.map(event => ({
+				side: event.side,
+				price: Number(event.price),
+				size: Number(event.remaining),
+			})),
+		};
+	},
 };
 
 const MAX_PENDING_CHANGES = 500;

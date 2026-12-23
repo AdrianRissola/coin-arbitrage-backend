@@ -873,6 +873,34 @@
           }
         }
       }
+    },
+    "Gemini": {
+      "sources": [
+        "https://developer.gemini.com/websocket/archived/multi-market-data"
+      ],
+      "documented": {
+        "maxSubscriptionsPerConnection": null,
+        "notes": "Multimarketdata is an archived but live API: one connection carries a comma-separated symbol list in the URL (?symbols=). With top_of_book=true each update carries the new best level per side with size in remaining; heartbeat=true makes the server send keepalive frames every 5s, so no client-side ping is needed. No published limits on symbols per connection or subscribe requests."
+      },
+      "websocket": {
+        "url": "wss://${host}/v1/multimarketdata?symbols=${items}&top_of_book=true&trades=false&heartbeat=true",
+        "quoteSemantics": "book",
+        "feed": {
+          "type": "book",
+          "decoder": "gemini-tob"
+        },
+        "pathToTicker": [
+          "events",
+          "0",
+          "symbol"
+        ],
+        "policy": {
+          "maxSubscriptionsPerConnection": 200,
+          "subscribe": {
+            "mode": "implicit"
+          }
+        }
+      }
     }
   }
 }
