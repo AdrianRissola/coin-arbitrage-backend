@@ -49,6 +49,9 @@ test('market DTOs use real cached models and project only their current public f
 			type: 'synthetic exchange',
 			tickers: { rest: [], websocket: ['BTC-USDT'] },
 			tickerRestEndpoint: `https://alpha.invalid/ticker/\${ticker}`,
+			feed: 'ticker',
+			subscription: { mode: 'perTicker', shards: 1 },
+			samplerCoverage: 1,
 		},
 	]);
 });

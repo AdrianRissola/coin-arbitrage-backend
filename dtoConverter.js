@@ -43,6 +43,28 @@ exports.toConnectionsDto = connections => {
 const getWebsocketTickers = market =>
 	market?.com?.api?.websocket?.tickers ? market.com.api.websocket.tickers : [];
 
+const { DEFAULT_TICKERS } = require('./service/samplerWatchlist');
+const SAMPLER_TICKERS = new Set(DEFAULT_TICKERS);
+
+const getFeedType = websocket => {
+	if (!websocket) return null;
+	return websocket.feed?.type === 'book' || websocket.quoteSemantics === 'book'
+		? 'book'
+		: 'ticker';
+};
+
+const getSubscription = websocket => {
+	if (!websocket) return null;
+	const mode = websocket.subscribe?.mode || 'perTicker';
+	const cap = websocket.policy?.maxSubscriptionsPerConnection;
+	const tickers = Array.isArray(websocket.tickers) ? websocket.tickers.length : 0;
+	const shards = cap && tickers ? Math.max(1, Math.ceil(tickers / cap)) : 1;
+	return { mode, shards };
+};
+
+const getSamplerCoverage = websocket =>
+	(websocket?.tickers || []).filter(ticker => SAMPLER_TICKERS.has(ticker)).length;
+
 const getTickerRestEndpoint = market =>
 	market &&
 	market.com &&
@@ -61,6 +83,9 @@ const toMarketDto = market => ({
 		websocket: getWebsocketTickers(market),
 	},
 	tickerRestEndpoint: getTickerRestEndpoint(market),
+	feed: getFeedType(market?.com?.api?.websocket),
+	subscription: getSubscription(market?.com?.api?.websocket),
+	samplerCoverage: getSamplerCoverage(market?.com?.api?.websocket),
 	type: market.type,
 	...(market.referenceOnly && { referenceOnly: true }),
 });
